@@ -7561,7 +7561,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cd754bca7fa85dd4da14923bdb3ea007, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  useVSync: 1
+  useVSync: 0
   fpsText: {fileID: 100012740}
   updateInterval: 0.1
   toggleKey: 105

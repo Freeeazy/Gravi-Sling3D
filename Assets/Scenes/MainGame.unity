@@ -101942,17 +101942,17 @@ MonoBehaviour:
   - Package Plating
   saveGeneratedRewardAssetsInEditor: 0
   savedModuleIcons:
-  - {fileID: 21300000, guid: ec106872c5d53d2439d052de55f557b9, type: 3}
-  - {fileID: 21300000, guid: 77e9ad1d34e9ecf42835f84d867fa330, type: 3}
-  - {fileID: 21300000, guid: 88e203f7a4403d24aa8babb560690b5a, type: 3}
-  - {fileID: 21300000, guid: cdae1058a7b1c6f49af48adf5f39ac3a, type: 3}
-  - {fileID: 21300000, guid: 2496bc538b5b28945a42d6d953e19dcf, type: 3}
-  - {fileID: 21300000, guid: f363fe2851f778644a7c842f1e5b650c, type: 3}
-  - {fileID: 21300000, guid: 7c2e4b53f5c8b5d4fa686692262c5275, type: 3}
-  - {fileID: 21300000, guid: 6ff4521097433f340b5fe7c97becfade, type: 3}
-  - {fileID: 21300000, guid: 864b5ee03735045418e3c2d5854427cd, type: 3}
-  - {fileID: 21300000, guid: fae31d9386dfdba438b2aca1c2413b4d, type: 3}
-  - {fileID: 21300000, guid: a3cf6ae50ee06db40bd12b5d2d9eaf1d, type: 3}
+  - {fileID: 21300000, guid: 1ef033604a428074eace730fa82003ef, type: 3}
+  - {fileID: 21300000, guid: 9caf20ec8600c3b41b0664dbaefe6d70, type: 3}
+  - {fileID: 21300000, guid: 5cacd866f91bcc4479adc328b70a9c55, type: 3}
+  - {fileID: 21300000, guid: 2c9b1df5abab5d344a497c7bebf84608, type: 3}
+  - {fileID: 21300000, guid: 46d0e103aa445ec4b9c72f178ed12977, type: 3}
+  - {fileID: 21300000, guid: 730fa201f3bc1ec4887f96114fbe9e93, type: 3}
+  - {fileID: 21300000, guid: cbb355005ed181f4591a52456ccef540, type: 3}
+  - {fileID: 21300000, guid: b8dadde0164379249bcac8e9109105f8, type: 3}
+  - {fileID: 21300000, guid: 03be534e827e796469339fcd734415b7, type: 3}
+  - {fileID: 21300000, guid: 8991d578a21f7cb47b7abb81457ed6ba, type: 3}
+  - {fileID: 21300000, guid: 181d3c954d92e18498802a0eb7071f76, type: 3}
   credits: 0
   creditsText: {fileID: 1167608060}
   extraCreditsTexts:
@@ -105954,7 +105954,7 @@ MonoBehaviour:
   m_HandleRect: {fileID: 1429426110}
   m_Direction: 2
   m_Value: 0.99999917
-  m_Size: 0.35615173
+  m_Size: 0.35624877
   m_NumberOfSteps: 0
   m_OnValueChanged:
     m_PersistentCalls:
@@ -113319,9 +113319,7 @@ MonoBehaviour:
     objectsToEnable:
     - {fileID: 724104431}
     - {fileID: 796238344}
-    objectsToDisable:
-    - {fileID: 0}
-    - {fileID: 122382622}
+    objectsToDisable: []
   - title: 
     message: "You\u2019ve passed your piloting test, kid. "
     ringsRequired: 0

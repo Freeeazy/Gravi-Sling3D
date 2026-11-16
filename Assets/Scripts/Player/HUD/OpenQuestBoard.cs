@@ -85,7 +85,12 @@ public class OpenQuestBoard : MonoBehaviour
         if (!CanUseBoard && isOpen)
             ForceClose();
 
-        if (!PauseManager.IsPaused && (!UIBlock.IsUIOpen || openBoards.Count > 0) && toggleKey != KeyCode.None && Input.GetKeyDown(toggleKey) && lastToggleHandledFrame != Time.frameCount)
+        if (!PauseManager.IsPaused &&
+            (!UIBlock.IsUIOpen || openBoards.Count > 0) &&
+            toggleKey != KeyCode.None &&
+            toggleKey != KeyCode.Escape &&
+            Input.GetKeyDown(toggleKey) &&
+            lastToggleHandledFrame != Time.frameCount)
         {
             // Consume this press before closing/opening anything.
             lastToggleHandledFrame = Time.frameCount;
@@ -249,5 +254,23 @@ public class OpenQuestBoard : MonoBehaviour
 
             previousStates.Clear();
         }
+    }
+    public static bool TryCloseOpenBoards()
+    {
+        bool closedAny = false;
+
+        // ForceClose changes openBoards, so iterate a snapshot.
+        var snapshot = new List<OpenQuestBoard>(openBoards);
+
+        foreach (var board in snapshot)
+        {
+            if (board == null || !board.IsOpen)
+                continue;
+
+            closedAny = true;
+            board.ForceClose();
+        }
+
+        return closedAny;
     }
 }

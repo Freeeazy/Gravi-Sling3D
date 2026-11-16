@@ -21,12 +21,22 @@ public class PauseManager : MonoBehaviour
         IsPaused = false;
     }
 
-void Update()
+    private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
+        if (!Input.GetKeyDown(KeyCode.Escape))
+            return;
+
+        if (IsPaused)
         {
-            TogglePause();
+            Resume();
+            return;
         }
+
+        // Consume this press by closing panels first.
+        if (OpenQuestBoard.TryCloseOpenBoards())
+            return;
+
+        Pause();
     }
 
     public void TogglePause()

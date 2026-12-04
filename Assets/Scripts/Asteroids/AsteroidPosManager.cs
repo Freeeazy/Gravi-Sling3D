@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using Unity.Profiling;
 
 /// <summary>
 /// Runtime chunk manager: keeps a 3x3x3 set of AsteroidFieldData chunks around the player.
@@ -23,12 +24,13 @@ public class AsteroidPosManager : MonoBehaviour
     [Header("Generation")]
     public int globalSeed = 12345;
     public AsteroidFieldRuntimeGenerator.Settings settings = new AsteroidFieldRuntimeGenerator.Settings();
+    [SerializeField] private AsteroidStartupLayout bakedStartupLayout;
 
     [Header("Asteroid Density")]
     public bool useDensity = true;
 
     [Tooltip("Lowest possible density multiplier. 0.25 means 25% of the generated asteroids can show.")]
-    [Range(0f, 1f)] public float minDensity = 0.35f;
+    [Range(-1f, 1f)] public float minDensity = 0.35f;
 
     [Tooltip("Highest possible density multiplier. 0.75 means at most 75% of generated asteroids can show.")]
     [Range(0f, 1f)] public float maxDensity = 0.75f;
@@ -73,6 +75,10 @@ public class AsteroidPosManager : MonoBehaviour
 
     private Vector3Int _lastCenterChunk;
 
+    private static readonly ProfilerMarker GenerateChunkMarker = new ProfilerMarker("Asteroids.GenerateChunk");
+
+    internal AsteroidStartupLayout.Warmup StartupWarmup { private get; set; }
+
     public void ApplyWorldSeed(int worldSeed)
     {
         globalSeed = WorldSeed.Derive(worldSeed, WorldSeed.AsteroidPositions);
@@ -106,6 +112,7 @@ public class AsteroidPosManager : MonoBehaviour
         if (generateOnStart)
             EnsureGrid();
 
+        StartupWarmup = null;
         _lastCenterChunk = WorldToChunkCoord(player.position);
         UpdateCollisionChunk(_lastCenterChunk);
     }
@@ -128,41 +135,59 @@ public class AsteroidPosManager : MonoBehaviour
 
     public IReadOnlyDictionary<Vector3Int, AsteroidFieldData> Chunks => _chunks;
 
-    private void EnsureGrid()
+    private void EnsureGrid(bool useStartupCaches = true)
     {
         if (!AsteroidFieldRuntimeGenerator.CanGenerate(settings))
             return;
 
-        _chunks.Clear();
-        _densityByCoord.Clear();
+        ClearGrid();
 
         Vector3Int center = WorldToChunkCoord(player ? player.position : Vector3.zero);
-        int half = gridWidth / 2;
+        string settingsJson = JsonUtility.ToJson(settings);
 
-        for (int dz = -half; dz <= half; dz++)
-            for (int dy = -half; dy <= half; dy++)
-                for (int dx = -half; dx <= half; dx++)
-                {
-                    Vector3Int coord = new Vector3Int(center.x + dx, center.y + dy, center.z + dz);
-                    CreateChunk_OneTime(coord);
-                }
+        bool useBake = useStartupCaches && bakedStartupLayout &&
+            bakedStartupLayout.MatchesBake(
+                center, gridWidth, chunkSize, globalSeed, settingsJson);
+
+        bool useWarmup = useStartupCaches && StartupWarmup != null &&
+            StartupWarmup.Matches(gridWidth, chunkSize, globalSeed, settingsJson);
+
+        int index = 0;
+        foreach (Vector3Int coord in AsteroidStartupLayout.GetCoords(center, gridWidth))
+        {
+            AsteroidFieldData data = null;
+
+            if (useWarmup && StartupWarmup.TryGetChunk(coord, out var buffers))
+            {
+                data = buffers.CreateData();
+            }
+            else if (useBake)
+            {
+                var baked = bakedStartupLayout.GetBakedChunk(index);
+                if (baked)
+                    data = Instantiate(baked);
+            }
+
+            CreateChunk_OneTime(coord, data);
+            index++;
+        }
+
         NotifyGridChanged();
     }
 
-    private void CreateChunk_OneTime(Vector3Int coord)
+    private void CreateChunk_OneTime(Vector3Int coord, AsteroidFieldData data = null)
     {
         Vector3 origin = ChunkCoordToWorldOrigin(coord);
-        int seed = HashSeed(globalSeed, coord);
 
-        // IMPORTANT: generate asteroids WITHOUT planets so nothing ever forces regen.
-        // (You’ll cull near planets in rendering/collision later.)
-        AsteroidFieldData data = AsteroidFieldRuntimeGenerator.GenerateChunk(
-            settings,
-            origin,
-            chunkSize,
-            seed,
-            localSpace: true
-        );
+        if (!data)
+        {
+            using (GenerateChunkMarker.Auto())
+            {
+                data = AsteroidFieldRuntimeGenerator.GenerateChunk(
+                    settings, origin, chunkSize, HashSeed(globalSeed, coord),
+                    localSpace: true);
+            }
+        }
 
         _chunks[coord] = data;
 
@@ -274,7 +299,7 @@ public class AsteroidPosManager : MonoBehaviour
         return new Vector3(coord.x * size, coord.y * size, coord.z * size);
     }
 
-    private static int HashSeed(int baseSeed, Vector3Int c)
+    internal static int HashSeed(int baseSeed, Vector3Int c)
     {
         unchecked
         {
@@ -398,15 +423,67 @@ public class AsteroidPosManager : MonoBehaviour
         }
     }
 
-#if UNITY_EDITOR
-    [ContextMenu("Regenerate All Chunks (Editor Only)")]
-    private void RegenerateAllEditorOnly()
+    private void OnDestroy() => ClearGrid();
+
+    private void ClearGrid()
     {
-        foreach (var kv in _chunks)
-            UnityEngine.Object.DestroyImmediate(kv.Value, allowDestroyingAssets: true);
+        foreach (var data in _chunks.Values)
+        {
+            if (!data) continue;
+
+            if (Application.isPlaying)
+                Destroy(data);
+            else
+                DestroyImmediate(data);
+        }
 
         _chunks.Clear();
-        EnsureGrid();
+        _densityByCoord.Clear();
     }
+
+#if UNITY_EDITOR
+    [ContextMenu("Capture MainGame Asteroid Warmup Profile")]
+    private void CaptureWarmupProfile() => WriteStartupLayout(bake: false);
+
+    [ContextMenu("Bake Fixed Asteroid Startup Layout")]
+    private void BakeFixedStartupLayout() => WriteStartupLayout(bake: true);
+
+    private void WriteStartupLayout(bool bake)
+    {
+        if (Application.isPlaying || !player ||
+            !AsteroidFieldRuntimeGenerator.CanGenerate(settings))
+            return;
+
+        string filename = gameObject.scene.name +
+            (bake ? "AsteroidLayout" : "AsteroidWarmup");
+
+        string path = UnityEditor.EditorUtility.SaveFilePanelInProject(
+            "Save Asteroid Startup Layout",
+            filename,
+            "asset",
+            "Choose where to save the asteroid layout.");
+
+        if (string.IsNullOrEmpty(path))
+            return;
+
+        var layout = ScriptableObject.CreateInstance<AsteroidStartupLayout>();
+        path = UnityEditor.AssetDatabase.GenerateUniqueAssetPath(path);
+        UnityEditor.AssetDatabase.CreateAsset(layout, path);
+        layout.Capture(this, Mathf.Max(1, gridWidth) | 1, Mathf.Max(1f, chunkSize), bake);
+
+        if (bake)
+        {
+            UnityEditor.Undo.RecordObject(this, "Assign Asteroid Startup Layout");
+            bakedStartupLayout = layout;
+            UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+        }
+
+        UnityEditor.EditorUtility.SetDirty(layout);
+        UnityEditor.AssetDatabase.SaveAssets();
+        UnityEditor.EditorGUIUtility.PingObject(layout);
+    }
+
+    [ContextMenu("Regenerate All Chunks (Editor Only)")]
+    private void RegenerateAllEditorOnly() => EnsureGrid(useStartupCaches: false);
 #endif
 }

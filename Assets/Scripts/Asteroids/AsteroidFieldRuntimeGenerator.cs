@@ -76,6 +76,40 @@ public static class AsteroidFieldRuntimeGenerator
         return totalWeight > 0f;
     }
 
+    internal sealed class ChunkBuffers
+    {
+        public Vector3 FieldCenter, FieldSize, GridOrigin;
+        public int Seed;
+        public float CellSize;
+        public Vector3[] Positions, AngularVelocity;
+        public Quaternion[] Rotations;
+        public float[] Scales, BaseRadii;
+        public int[] TypeIds, CellStarts, CellIndices;
+        public long[] CellKeys;
+
+        public AsteroidFieldData CreateData()
+        {
+            var data = ScriptableObject.CreateInstance<AsteroidFieldData>();
+            data.fieldCenter = FieldCenter;
+            data.fieldSize = FieldSize;
+            data.useFixedSeed = true;
+            data.seed = Seed;
+            data.count = Positions.Length;
+            data.positions = Positions;
+            data.rotations = Rotations;
+            data.scales = Scales;
+            data.typeIds = TypeIds;
+            data.angularVelocityDeg = AngularVelocity;
+            data.baseRadii = BaseRadii;
+            data.cellSize = CellSize;
+            data.gridOrigin = GridOrigin;
+            data.cellKeys = CellKeys;
+            data.cellStarts = CellStarts;
+            data.cellIndices = CellIndices;
+            return data;
+        }
+    }
+
     public static AsteroidFieldData GenerateChunk(
         Settings settings,
         Vector3 chunkOrigin,
@@ -83,24 +117,25 @@ public static class AsteroidFieldRuntimeGenerator
         int seed,
         bool localSpace = true)
     {
-        if (!CanGenerate(settings))
-            throw new InvalidOperationException("AsteroidFieldRuntimeGenerator: invalid settings (types/weights/count).");
+        return GenerateBuffers(settings, chunkOrigin, chunkSize, seed, localSpace)
+            .CreateData();
+    }
 
-        // Create in-memory ScriptableObject (works in builds)
-        var data = ScriptableObject.CreateInstance<AsteroidFieldData>();
-        data.Clear(); // uses your built-in Clear() :contentReference[oaicite:2]{index=2}
+    internal static ChunkBuffers GenerateBuffers(
+        Settings settings,
+        Vector3 chunkOrigin,
+        float chunkSize,
+        int seed,
+        bool localSpace)
+    {
+        if (!CanGenerate(settings))
+            throw new InvalidOperationException(
+                "AsteroidFieldRuntimeGenerator: invalid settings (types/weights/count).");
 
         Vector3 fieldSize = new Vector3(chunkSize, chunkSize, chunkSize);
-
-        // --- NEW: choose space ---
         Vector3 effectiveOrigin = localSpace ? Vector3.zero : chunkOrigin;
         Vector3 fieldCenter = effectiveOrigin + fieldSize * 0.5f;
-        Vector3 gridOrigin = effectiveOrigin; // min corner for cell computations
-
-        data.fieldCenter = fieldCenter;
-        data.fieldSize = fieldSize;
-        data.useFixedSeed = true;
-        data.seed = seed;
+        Vector3 gridOrigin = effectiveOrigin;
 
         var rng = new System.Random(seed);
 
@@ -182,21 +217,23 @@ public static class AsteroidFieldRuntimeGenerator
                 out cellIndices);
         }
 
-        data.count = placedCount;
-        data.positions = positions;
-        data.rotations = rotations;
-        data.scales = scales;
-        data.typeIds = typeIds;
-        data.angularVelocityDeg = angularVel;
-        data.baseRadii = baseRadii;
-
-        data.cellSize = Mathf.Max(0.0001f, settings.gridCellSize);
-        data.gridOrigin = gridOrigin;
-        data.cellKeys = cellKeys;
-        data.cellStarts = cellStarts;
-        data.cellIndices = cellIndices;
-
-        return data;
+        return new ChunkBuffers
+        {
+            FieldCenter = fieldCenter,
+            FieldSize = fieldSize,
+            Seed = seed,
+            Positions = positions,
+            Rotations = rotations,
+            Scales = scales,
+            TypeIds = typeIds,
+            AngularVelocity = angularVel,
+            BaseRadii = baseRadii,
+            CellSize = Mathf.Max(0.0001f, settings.gridCellSize),
+            GridOrigin = gridOrigin,
+            CellKeys = cellKeys,
+            CellStarts = cellStarts,
+            CellIndices = cellIndices
+        };
     }
 
     private static bool TryPlaceOne(

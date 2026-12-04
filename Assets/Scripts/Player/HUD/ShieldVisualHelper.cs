@@ -40,7 +40,7 @@ public class ShieldVisualHelper : MonoBehaviour
     }
     private void Start()
     {
-        UpdateShieldVisual(0);
+        UpdateShieldVisual(StatManager.Instance != null ? StatManager.Instance.CurrentShieldCharges : 0f);
     }
 
     /// <summary>
@@ -48,7 +48,7 @@ public class ShieldVisualHelper : MonoBehaviour
     /// If shieldValue is below 0, visuals are set to OFF.
     /// Otherwise, visuals are set to ON.
     /// </summary>
-    public void UpdateShieldVisual(int shieldValue)
+    public void UpdateShieldVisual(float shieldValue)
     {
         UpdateShieldText(shieldValue);
 
@@ -60,11 +60,11 @@ public class ShieldVisualHelper : MonoBehaviour
     /// Only updates the TMP text value.
     /// Example: 5 displays as "5".
     /// </summary>
-    public void UpdateShieldText(int shieldValue)
+    public void UpdateShieldText(float shieldValue)
     {
         if (shieldText != null)
         {
-            shieldText.text = $"<space=40px>{shieldValue.ToString()}";
+            shieldText.text = $"<space=40px>{shieldValue:0.##}";
         }
     }
 

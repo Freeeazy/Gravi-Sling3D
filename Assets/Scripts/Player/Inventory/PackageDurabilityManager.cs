@@ -315,17 +315,19 @@ public class PackageDurabilityManager : MonoBehaviour
                 return 0f;
         }
     }
-
-    public void ApplyImpactDamage(float impactSeverity)
+    public float GetImpactDamagePercent(float impactSeverity)
     {
-        if (_packagesByQuestId.Count == 0)
-            return;
-
         if (impactSeverity < minSeverityForDamage)
-            return;
+            return 0f;
 
         float t = Mathf.InverseLerp(minSeverityForDamage, heavySeverity, impactSeverity);
-        float damage = Mathf.Lerp(lightDamage, heavyDamage, t) * 2f;
+        return Mathf.Clamp(Mathf.Lerp(lightDamage, heavyDamage, t) * 2f, 0f, 100f);
+    }
+
+    public void ApplyImpactDamagePercent(float damage, float impactSeverity)
+    {
+        if (_packagesByQuestId.Count == 0 || damage <= 0f)
+            return;
 
         foreach (var pair in _packagesByQuestId)
         {

@@ -32,7 +32,7 @@ public class StatManager : MonoBehaviour
 
     [Header("Hidden / Unique Stats")]
     [SerializeField] private float shieldCharge = 0;
-    private int currentShieldCharges;
+    private float currentShieldCharges;
     public TMP_Text shieldChargeText;
     public GameObject shieldVisual;
 
@@ -60,8 +60,8 @@ public class StatManager : MonoBehaviour
     [SerializeField] private float cargoDrainPerSecondMultiplier = 1f;
     [SerializeField] private float cargoRegenPerSecondMultiplier = 1f;
 
-    public int MaxShieldCharges => Mathf.Max(0, Mathf.FloorToInt(shieldCharge));
-    public int CurrentShieldCharges => currentShieldCharges;
+    public float MaxShieldCharges => Mathf.Max(0, shieldCharge);
+    public float CurrentShieldCharges => currentShieldCharges;
 
     [Header("Stat Targets")]
     [SerializeField] private List<ScriptStatTarget> targets = new List<ScriptStatTarget>();
@@ -128,23 +128,24 @@ public class StatManager : MonoBehaviour
     // Shield Charges
     public void SetShieldCharge(float value)
     {
-        shieldCharge = Mathf.Max(0, value);
-        currentShieldCharges = Mathf.Clamp(currentShieldCharges, 0, MaxShieldCharges);
+        shieldCharge = Mathf.Max(0f, value);
+        currentShieldCharges = Mathf.Clamp(currentShieldCharges, 0f, MaxShieldCharges);
 
         RefreshShieldVisuals();
     }
 
-    public bool TryConsumeShieldCharge()
+    public float AbsorbShieldDamage(float damage01)
     {
-        if (currentShieldCharges <= 0)
-            return false;
+        if (damage01 <= 0f || currentShieldCharges <= 0f)
+            return damage01;
 
-        currentShieldCharges--;
+        float absorbed = Mathf.Min(currentShieldCharges, damage01);
+        currentShieldCharges -= absorbed;
 
         PlayShieldHitEffect();
-
         RefreshShieldVisuals();
-        return true;
+
+        return damage01 - absorbed;
     }
 
     public void RefillShieldCharges()
@@ -290,7 +291,7 @@ public class StatManager : MonoBehaviour
             baseLaunchSpeedText.text = FormatWholeStat(baseLaunchSpeed);
 
         if (shieldChargeText)
-            shieldChargeText.text = FormatWholeStat(shieldCharge);
+            shieldChargeText.text = shieldCharge.ToString("0.##", CultureInfo.InvariantCulture);
 
         if (packagePlatingText)
             packagePlatingText.text = FormatWholeStat(packagePlating);
@@ -549,7 +550,7 @@ public class StatManager : MonoBehaviour
             baseLaunchSpeedText.text = FormatWholeStat(baseLaunchSpeed);
 
         if (shieldChargeText)
-            shieldChargeText.text = FormatWholeStat(shieldCharge);
+            shieldChargeText.text = shieldCharge.ToString("0.##", CultureInfo.InvariantCulture);
 
         if (packagePlatingText)
             packagePlatingText.text = FormatWholeStat(packagePlating);
@@ -644,7 +645,7 @@ public class StatManager : MonoBehaviour
             shieldCharge,
             module.shieldChargeBonus,
             0,
-            0,
+            2,
             false
         );
 
@@ -752,7 +753,7 @@ public class StatManager : MonoBehaviour
             shieldCharge,
             incomingModule.shieldChargeBonus - equippedModule.shieldChargeBonus,
             0,
-            0,
+            2,
             false
         );
 
@@ -833,7 +834,7 @@ public class StatManager : MonoBehaviour
 
     private string FormatSignedFlat(float value)
     {
-        return $"{value:+0.#;-0.#;0}";
+        return $"{value:+0.##;-0.##;0}";
     }
 
     private string FormatSignedPercent(float value)

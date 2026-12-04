@@ -36,7 +36,7 @@ TagManager:
   - 
   - 
   - 
-  - 
+  - DensityMap
   - RenderTextureLayer
   m_SortingLayers:
   - name: Default

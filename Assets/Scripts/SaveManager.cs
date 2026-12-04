@@ -31,6 +31,8 @@ public class GraviSaveData
     public string lastPlayedUtc;
 
     public int seed;
+    public List<Vector3Int> discoveredAsteroidChunks = new List<Vector3Int>();
+    public List<Vector3Int> visitedPoiChunks = new List<Vector3Int>();
 
     public bool tutorialsEnabled;
     public bool tutorialCompleted;
@@ -51,6 +53,9 @@ public class SaveManager : MonoBehaviour
     [SerializeField] private string tutorialScene = "Tutorial";
     [SerializeField] private string mainScene = "MainGame";
 
+    [Header("Asteroid Startup")]
+    [SerializeField] private AsteroidStartupLayout mainGameAsteroidWarmup;
+
     [Header("Saving")]
     [SerializeField, Min(5f)] private float autosaveSeconds = 30f;
 
@@ -70,6 +75,7 @@ public class SaveManager : MonoBehaviour
     private ModuleLoadoutManager loadout;
     private float autosaveTimer;
     private int previousRolledSeed;
+    private AsteroidStartupLayout.Warmup asteroidWarmup;
 
     private bool InGameplay
     {
@@ -100,6 +106,7 @@ public class SaveManager : MonoBehaviour
             return;
 
         SceneManager.sceneLoaded -= OnSceneLoaded;
+        StopAsteroidWarmup();
         Instance = null;
     }
 
@@ -279,6 +286,7 @@ public class SaveManager : MonoBehaviour
         if (!WriteSave(data))
             return false;
 
+        StopAsteroidWarmup();
         Current = data;
         inventory = null;
         reputation = null;
@@ -343,6 +351,7 @@ public class SaveManager : MonoBehaviour
             foreach (AsteroidPosManager manager in root.GetComponentsInChildren<AsteroidPosManager>(true))
             {
                 manager.ApplyWorldSeed(Current.seed);
+                manager.StartupWarmup = asteroidWarmup;
             }
 
             foreach (AsteroidDustPosManager manager in root.GetComponentsInChildren<AsteroidDustPosManager>(true))
@@ -359,6 +368,10 @@ public class SaveManager : MonoBehaviour
             return;
 
         ApplyMainGameSeeds(scene);
+        StopAsteroidWarmup();
+
+        if (scene.name == tutorialScene && mainGameAsteroidWarmup)
+            asteroidWarmup = mainGameAsteroidWarmup.BeginWarmup(Current.seed);
 
         // Capture completion flags changed by the outgoing tutorial.
         CaptureTutorialFlags();
@@ -398,6 +411,12 @@ public class SaveManager : MonoBehaviour
         }
 
         SaveCurrent();
+    }
+
+    private void StopAsteroidWarmup()
+    {
+        asteroidWarmup?.Stop();
+        asteroidWarmup = null;
     }
 
     private void CaptureTutorialFlags()

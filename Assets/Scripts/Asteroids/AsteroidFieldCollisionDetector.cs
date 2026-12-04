@@ -10,7 +10,6 @@ public class AsteroidFieldCollisionDetector : MonoBehaviour
     [Header("References")]
     public AsteroidFieldData fieldData;
     public SimpleMove simpleMove;
-    public Material shieldMaterial;
 
     [Tooltip("Player Rigidbody (likely the same child RB used by SimpleMove).")]
     public Rigidbody playerRb;
@@ -194,7 +193,7 @@ public class AsteroidFieldCollisionDetector : MonoBehaviour
         pos += normal * (pushDist + separationSlop);
         playerRb.MovePosition(pos);
 
-        if (IsShieldActive())
+        if (StatManager.Instance != null && StatManager.Instance.CurrentShieldCharges > 0f)
             return;
 
         // Dampen velocity
@@ -341,52 +340,42 @@ public class AsteroidFieldCollisionDetector : MonoBehaviour
             playerRb.MovePosition(playerRb.position + dir * smashForwardNudge);
         }
 
-        bool shieldBlocked = simpleMove != null && simpleMove.enabled && StatManager.Instance != null && StatManager.Instance.TryConsumeShieldCharge();
-
         // --- speed-scaled momentum loss on smash ---
         if (smashLossAtThreshold > 0f || smashLossAtMax > 0f)
         {
             float preSpeed = playerRb.linearVelocity.magnitude;
-
-            // Normalize: 0 at threshold, 1 at design max (clamped)
             float denom = Mathf.Max(0.0001f, smashDesignMaxSpeed - smashSpeedThreshold);
             float t = Mathf.Clamp01((preSpeed - smashSpeedThreshold) / denom);
+            float severity = smashLossCurve.Evaluate(t);
 
-            // Curve shapes how quickly we "become a bullet"
-            float k = smashLossCurve.Evaluate(t); // 0..1
+            float loss = Mathf.Lerp(smashLossAtThreshold, smashLossAtMax, severity);
+            float keep = Mathf.Max(Mathf.Clamp01(1f - loss), smashMinSpeedFraction);
+            float lossFraction = 1f - keep;
 
-            // Lerp loss: high t => closer to smashLossAtMax
-            float loss = Mathf.Lerp(smashLossAtThreshold, smashLossAtMax, k);
+            bool playerCanTakeHit = simpleMove != null && simpleMove.enabled;
+            var stats = playerCanTakeHit ? StatManager.Instance : null;
+            var durability = playerCanTakeHit ? PackageDurabilityManager.Instance : null;
 
-            // Apply multiplicative shave (keeps direction)
-            float keep = Mathf.Clamp01(1f - loss);
+            float damage01 = durability != null
+                ? durability.GetImpactDamagePercent(severity) / 100f
+                : 0f;
 
-            // Optional floor so you never fully stall from a smash
-            keep = Mathf.Max(keep, smashMinSpeedFraction);
+            float remaining01 = stats != null
+                ? stats.AbsorbShieldDamage(damage01)
+                : damage01;
 
-            if (!shieldBlocked)
-            {
-                playerRb.linearVelocity *= keep;
-            }
+            // Zero-damage impacts spend no charge. A charged shield still protects momentum.
+            float unblockedFraction = damage01 > 0f
+                ? Mathf.Clamp01(remaining01 / damage01)
+                : (stats != null && stats.CurrentShieldCharges > 0f ? 0f : 1f);
 
-            if (SimpleFollowCamera.Instance)
-            {
-                // Fraction of speed removed this smash (0..1)
-                float lossFrac = 1f - keep;
+            playerRb.linearVelocity *= 1f - lossFraction * unblockedFraction;
 
-                float cargoSeverity = k;
+            if (durability != null && remaining01 > 0f)
+                durability.ApplyImpactDamagePercent(remaining01 * 100f, severity);
 
-                if (!shieldBlocked && simpleMove != null && simpleMove.enabled && PackageDurabilityManager.Instance != null && PackageDurabilityManager.Instance.HasActivePackage())
-                {
-                    PackageDurabilityManager.Instance.ApplyImpactDamage(cargoSeverity);
-                }
-
-                // Kick direction: opposite the impact (pushNormal is asteroid -> player)
-                Vector3 kickDir = pushNormal;
-
-                if (simpleMove != null && simpleMove.enabled)
-                    SimpleFollowCamera.Instance.AddShakeImpulse(kickDir, lossFrac);
-            }
+            if (playerCanTakeHit && SimpleFollowCamera.Instance != null)
+                SimpleFollowCamera.Instance.AddShakeImpulse(pushNormal, lossFraction);
         }
 
         return true;
@@ -462,22 +451,5 @@ public class AsteroidFieldCollisionDetector : MonoBehaviour
         c.g *= mult;
         c.b *= mult;
         return c;
-    }
-    private bool IsShieldActive()
-    {
-        if (shieldMaterial == null)
-            return false;
-
-        if (!shieldMaterial.HasProperty("_ShieldColor"))
-            return false;
-
-        Color shieldColor = shieldMaterial.GetColor("_ShieldColor");
-
-        const float threshold = 0.001f;
-
-        return
-            shieldColor.r > threshold ||
-            shieldColor.g > threshold ||
-            shieldColor.b > threshold;
     }
 }

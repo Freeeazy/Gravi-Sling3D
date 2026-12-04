@@ -269,14 +269,15 @@ private string RollStats(ModuleData module, ModuleTypeConfig typeConfig, TierCon
 
             flatValue *= tierConfig.flatMultiplier;
 
-            // Round flat values to whole numbers.
-            flatValue = Mathf.Round(flatValue);
+            bool isShieldCharge = chosenStat.statName == "ShieldCharge";
+            int precision = isShieldCharge ? 100 : 1;
+            int roundedUnits = Mathf.RoundToInt(flatValue * precision);
+            flatValue = roundedUnits / (float)precision;
 
             ApplyStat(module, chosenStat.statName, flatValue, false);
 
-            statSignatureParts.Add(
-                $"{chosenStat.statName}_{Mathf.RoundToInt(flatValue)}F"
-            );
+            string suffix = isShieldCharge ? "F100" : "F";
+            statSignatureParts.Add($"{chosenStat.statName}_{roundedUnits}{suffix}");
         }
     }
 

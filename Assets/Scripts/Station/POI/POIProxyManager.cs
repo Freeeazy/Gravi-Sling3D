@@ -20,6 +20,10 @@ public class POIProxyManager : MonoBehaviour
         [Header("Scale")]
         public bool useGeneratedUniformScale = true;
         public Vector3 localScaleMultiplier = Vector3.one;
+
+        [Header("Map Identity")]
+        public string displayName;
+        public Sprite mapIcon;
     }
 
     private class ActiveProxy
@@ -196,6 +200,11 @@ public class POIProxyManager : MonoBehaviour
         return dx <= maxChunkRadius && dy <= maxChunkRadius && dz <= maxChunkRadius;
     }
 
+    public POIPrefabEntry ResolvePrefabEntry(POIType type, Vector3Int coord)
+    {
+        return PickPrefabEntry(type, coord, null);
+    }
+
     private POIPrefabEntry PickPrefabEntry(POIType type, Vector3Int coord, POIFieldData data)
     {
         if (prefabEntries == null || prefabEntries.Length == 0)
@@ -248,7 +257,9 @@ public class POIProxyManager : MonoBehaviour
     {
         unchecked
         {
-            int h = data ? data.seed : posManager ? posManager.globalSeed : 12345;
+            int h = data
+                ? data.seed
+                : POIRuntimeGenerator.HashSeed(posManager ? posManager.globalSeed : 12345, coord);
 
             h = (h * 397) ^ coord.x;
             h = (h * 397) ^ coord.y;

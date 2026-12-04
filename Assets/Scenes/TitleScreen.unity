@@ -945,7 +945,7 @@ MonoBehaviour:
   collisionDetector: {fileID: 821560725}
   chunkSize: 1000
   gridWidth: 3
-  globalSeed: 123451
+  globalSeed: 123456
   settings:
     types:
     - name: L_BlueRock
@@ -1006,6 +1006,7 @@ MonoBehaviour:
     candidatesPerCell: 6
     maxPerCell: 2
     maxCellPicks: 1500
+  bakedStartupLayout: {fileID: 11400000, guid: 45f486ef933e14c458501b8de90d9f3e, type: 2}
   useDensity: 1
   minDensity: 0.35
   maxDensity: 0.75
@@ -1059,6 +1060,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   tutorialScene: Tutorial
   mainScene: MainGame
+  mainGameAsteroidWarmup: {fileID: 11400000, guid: 50c25370d6a758d4c873b09b61c2ce60, type: 2}
   autosaveSeconds: 300
 --- !u!4 &104063014
 Transform:
@@ -15731,7 +15733,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   tutorialSceneName: Tutorial
   defaultMainSceneName: MainGame
-  defaultDelay: 1
+  defaultDelay: 0
 --- !u!4 &2008224047
 Transform:
   m_ObjectHideFlags: 0

@@ -214,7 +214,7 @@ public class ModuleTooltipUI : MonoBehaviour
 
     private string FormatFlat(float value)
     {
-        return $"{value:+0.#;-0.#;0}";
+        return $"{value:+0.##;-0.##;0}";
     }
 
     private string FormatPercent(float value)

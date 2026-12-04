@@ -23,7 +23,7 @@ public class PauseManager : MonoBehaviour
 
     private void Update()
     {
-        if (!Input.GetKeyDown(KeyCode.Escape))
+        if (AsteroidDensityMap.IsShowing || !Input.GetKeyDown(KeyCode.Escape))
             return;
 
         if (IsPaused)

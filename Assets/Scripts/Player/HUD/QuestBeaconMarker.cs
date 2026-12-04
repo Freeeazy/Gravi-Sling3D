@@ -158,7 +158,10 @@ public class QuestBeaconMarker : MonoBehaviour
 
         // Update distance text
         if (distanceText)
-            distanceText.text = $"{dist:0} Units";
+        {
+            int displayDistance = Mathf.FloorToInt(dist / 10f) * 10;
+            distanceText.text = $"{displayDistance} Units";
+        }
 
         // Scale logic (same vibe as yours)
         if (dist <= growDistance && dist > maxDistance)

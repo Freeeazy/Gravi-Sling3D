@@ -255,7 +255,7 @@ public static class POIRuntimeGenerator
         }
     }
 
-    private static int HashSeed(int baseSeed, Vector3Int c)
+    internal static int HashSeed(int baseSeed, Vector3Int c)
     {
         unchecked
         {

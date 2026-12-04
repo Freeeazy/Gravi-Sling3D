@@ -174,7 +174,8 @@ public class ActiveContractCardUI : MonoBehaviour
             $"Deliver {currentDeliveryItem} to {currentDestinationName}\n" +
             $"<color={hex}>───────────────────────</color>\n";
 
-        contractDistanceText.text = $"{currentDistance:0} Units\n";
+        int displayDistance = Mathf.FloorToInt(currentDistance / 10f) * 10;
+        contractDistanceText.text = $"{displayDistance} Units\n";
         contractIntegrityText.text = $"{currentIntegrity:0}%{integrityExtraText}\n";
         contractTimeText.text = $"Guarantee Window: {currentTimeBonusText}";
 

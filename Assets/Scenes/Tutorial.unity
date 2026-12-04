@@ -1172,22 +1172,28 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0de4b68cbcefac54390e8fd5b0b4bb08, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  meterRoot: {fileID: 2098999551}
+  pegMeter: {fileID: 0}
   shipRb: {fileID: 1616803247}
-  greenOn: {fileID: 2100000, guid: b2723b39d9a523c4ea9c48f9187479ec, type: 2}
-  greenOff: {fileID: 2100000, guid: 8664632f2dd88074a89157a5ca1c5444, type: 2}
-  redOn: {fileID: 2100000, guid: 3566fc55733e5304093afb0d6316f2f0, type: 2}
-  redOff: {fileID: 2100000, guid: dcc1d336ab193f74796a8d70b0e0eca0, type: 2}
   freeFlightMaxSpeed: 200
   freeFlightFillPortion: 0.25
   redlineSpeed: 800
   maxSpeed: 800
+  useSpeedAsLoadFallback: 1
+  fallbackLoad01: 0
   redlineStart01: 0.78
-  flickerHzMin: 3
-  flickerHzMax: 18
-  flickerDuty: 0.75
-  overspeedFillBias: 0.35
+  animateRedline: 1
+  pulseHzMin: 2.2
+  pulseHzMax: 5
+  maximumDim: 0.45
+  maximumTipRetraction: 0.035
+  redlineAttack: 0.18
+  redlineRelease: 0.45
+  indicatorGraphic: {fileID: 0}
+  indicatorOnMaterial: {fileID: 0}
+  indicatorRedlineMaterial: {fileID: 0}
+  indicatorOffSpeed: 0.1
   speedSmooth: 12
+  useUnscaledTime: 1
 --- !u!1001 &24009666
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -4070,6 +4076,7 @@ MonoBehaviour:
     candidatesPerCell: 6
     maxPerCell: 2
     maxCellPicks: 1500
+  bakedStartupLayout: {fileID: 11400000, guid: bd29260ea6444474fa7bd94307758d4a, type: 2}
   useDensity: 1
   minDensity: 0.35
   maxDensity: 0.75
@@ -5166,6 +5173,7 @@ MonoBehaviour:
   count: 2000
   seed: 1234567
   regenerateOnStart: 1
+  seedStreamId: 3
   outerHalfExtents: {x: 600, y: 600, z: 600}
   innerHalfExtents: {x: 1, y: 1, z: 1}
   surfaceEpsilon: 0.5
@@ -11560,6 +11568,7 @@ MonoBehaviour:
   count: 2000
   seed: 123456
   regenerateOnStart: 1
+  seedStreamId: 3
   outerHalfExtents: {x: 600, y: 600, z: 600}
   innerHalfExtents: {x: 1, y: 1, z: 1}
   surfaceEpsilon: 0.5
@@ -82129,6 +82138,7 @@ MonoBehaviour:
   count: 600
   seed: 1234
   regenerateOnStart: 1
+  seedStreamId: 3
   outerHalfExtents: {x: 1300, y: 1300, z: 1300}
   innerHalfExtents: {x: 1, y: 1, z: 1}
   surfaceEpsilon: 0.5
@@ -116903,8 +116913,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   arrowImage: {fileID: 1158176811}
-  normalColor: {r: 1, g: 1, b: 1, a: 1}
-  highlightColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
+  distanceText: {fileID: 0}
+  distanceTextInset: 40
+  keepDistanceTextUpright: 1
+  normalMaterial: {fileID: 0}
+  highlightMaterial: {fileID: 0}
   ellipseFrac: {x: 0.42, y: 0.3}
   ellipsePaddingPx: {x: 40, y: 40}
   edgeOffsetPx: 18
@@ -134553,6 +134566,24 @@ MonoBehaviour:
   pegUnlitMat: {fileID: 2100000, guid: 5897151048a1cfc4f82f8e6a4350f9c9, type: 2}
   reversePegOrder: 0
   pegCount: 15
+  animateRecharge: 1
+  rechargeTint: {r: 0.3, g: 0.9, b: 1, a: 1}
+  rechargeWaveDuration: 0.85
+  rechargeScale: 0.12
+  rechargeWaveWidth: 0.22
+  animateOvercharge: 1
+  overchargeWaveDuration: 0.65
+  overchargeScale: 0.3
+  overchargeTint: {r: 0.5, g: 1, b: 1, a: 1}
+  overchargeWaveWidth: 0.2
+  _forcedBoostActive: 0
+  boostLight: {fileID: 0}
+  boostDrainMat: {fileID: 0}
+  rechargePulseSpeed: 2.5
+  drainPulseSpeed: 8
+  overchargePulseSpeed: 12
+  minimumPulseBrightness: 0.4
+  OverchargeParticle: {fileID: 0}
 --- !u!4 &1352119091
 Transform:
   m_ObjectHideFlags: 0
@@ -165267,9 +165298,10 @@ MonoBehaviour:
   acceleration: 50
   damping: 1
   normalizeInput: 1
-  speedReductionPerBeam: 0.1
+  tractorStrengthRecoveryPerSecond: 6
   tractorBraking: 200
   activeTractorBeamCount: 0
+  currentTractorStrength: 0
   boostMaxSpeed: 600
   boostRampUp: 1.2
   boostRampDown: 1
@@ -165482,6 +165514,8 @@ MonoBehaviour:
   move: {fileID: 1616803245}
   questBoardRoot: {fileID: 0}
   dropdownMover: {fileID: 0}
+  shopPanelToClose: {fileID: 0}
+  combinePanelToClose: {fileID: 0}
   siblingBoards:
   - {fileID: 1616803253}
   disableWhileOpen: []
@@ -165520,6 +165554,8 @@ MonoBehaviour:
   move: {fileID: 1616803245}
   questBoardRoot: {fileID: 0}
   dropdownMover: {fileID: 0}
+  shopPanelToClose: {fileID: 0}
+  combinePanelToClose: {fileID: 0}
   siblingBoards:
   - {fileID: 1616803251}
   disableWhileOpen: []

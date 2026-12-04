@@ -202,7 +202,11 @@ public class QuestPointerMarker : MonoBehaviour
         if (distanceText)
         {
             float dist = Vector3.Distance(_cam.transform.position, _targetPos);
-            distanceText.text = $"{dist:0} Units";
+            if (distanceText)
+            {
+                int displayDistance = Mathf.FloorToInt(dist / 10f) * 10;
+                distanceText.text = $"{displayDistance} Units";
+            }
             // Position in canvas space so rotating the arrow does not swing its text.
             RectTransform textRt = distanceText.rectTransform;
             if (textRt != _rt)

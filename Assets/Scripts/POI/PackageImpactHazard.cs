@@ -23,7 +23,7 @@ public class PackageImpactHazard : MonoBehaviour
     [SerializeField, Min(0f)] private float impactCooldown = 0.3f;
 
     [Header("Shields")]
-    [Tooltip("Allow one shield charge to block each accepted impact, as with asteroids.")]
+    [Tooltip("Allow shield charge to absorb cargo damage from this impact.")]
     [SerializeField] private bool respectShields = true;
 
     private readonly HashSet<Collider> registeredColliders = new HashSet<Collider>();
@@ -108,11 +108,12 @@ public class PackageImpactHazard : MonoBehaviour
         lastImpactFixedTime = Time.fixedTime;
         nextImpactTime = Time.time + Mathf.Max(0f, impactCooldown);
 
-        if (respectShields && StatManager.Instance != null &&
-            StatManager.Instance.TryConsumeShieldCharge())
-            return;
+        float damage01 = durability.GetImpactDamagePercent(severity) / 100f;
 
-        durability.ApplyImpactDamage(severity);
+        if (respectShields && StatManager.Instance != null)
+            damage01 = StatManager.Instance.AbsorbShieldDamage(damage01);
+
+        durability.ApplyImpactDamagePercent(damage01 * 100f, severity);
     }
 
     private void OnValidate()

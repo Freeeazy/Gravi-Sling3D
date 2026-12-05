@@ -38,6 +38,9 @@ public class AsteroidPosManager : MonoBehaviour
     [Tooltip("How zoomed-in/out the density noise is. Smaller = smoother larger regions.")]
     [Min(0.0001f)] public float densityFrequency = 0.12f;
 
+    [Tooltip("Maximum bend per axis in density noise cells. Zero disables the warp.")]
+    [Range(0f, 0.5f)] public float densityWarpStrength;
+
     [Tooltip("Separate seed just for density noise.")]
     public int densitySeed = 9999;
 
@@ -63,7 +66,7 @@ public class AsteroidPosManager : MonoBehaviour
         new Dictionary<Vector3Int, DensityCache>(64);
     private bool _densitySettingsCached;
     private bool _cachedUseDensity;
-    private float _cachedMinDensity, _cachedMaxDensity, _cachedFrequency;
+    private float _cachedMinDensity, _cachedMaxDensity, _cachedFrequency, _cachedWarpStrength;
     private int _cachedDensitySeed;
 
     // coord -> data currently occupying that coord (changes on shift)
@@ -322,6 +325,18 @@ public class AsteroidPosManager : MonoBehaviour
             coord.z * densityFrequency
         );
 
+        if (densityWarpStrength > 0f)
+        {
+            Vector3 warpSample = sample * 0.5f;
+            var offset = new Vector3(
+                SmoothValueNoise3D(warpSample, densitySeed ^ 0x3A5F791B),
+                SmoothValueNoise3D(warpSample, densitySeed ^ 0x5D27A961),
+                SmoothValueNoise3D(warpSample, densitySeed ^ 0x692FE053));
+
+            // The legacy hash yields [0, 0.5]. Center that range for a signed displacement.
+            sample += (offset * 4f - Vector3.one) * densityWarpStrength;
+        }
+
         float noise01 = SmoothValueNoise3D(sample, densitySeed);
 
         return Mathf.Lerp(minDensity, maxDensity, noise01);
@@ -351,13 +366,15 @@ public class AsteroidPosManager : MonoBehaviour
     {
         if (_densitySettingsCached && _cachedUseDensity == useDensity &&
             _cachedMinDensity == minDensity && _cachedMaxDensity == maxDensity &&
-            _cachedFrequency == densityFrequency && _cachedDensitySeed == densitySeed)
+            _cachedFrequency == densityFrequency && _cachedWarpStrength == densityWarpStrength &&
+            _cachedDensitySeed == densitySeed)
             return false;
 
         _cachedUseDensity = useDensity;
         _cachedMinDensity = minDensity;
         _cachedMaxDensity = maxDensity;
         _cachedFrequency = densityFrequency;
+        _cachedWarpStrength = densityWarpStrength;
         _cachedDensitySeed = densitySeed;
         _densitySettingsCached = true;
         _densityByCoord.Clear();

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 using TMPro;
 using UnityEngine.UI;
 
@@ -9,7 +10,8 @@ public sealed class AsteroidDensityMap : MonoBehaviour
     [SerializeField] private Camera mapCamera;
     [SerializeField] private CanvasGroup mapPanel;
     [SerializeField] private Transform pointsRoot;
-    [SerializeField] private Transform pointPrefab;
+    [SerializeField] private Mesh pointsMesh;
+    [SerializeField] private Material pointsMaterial;
     [SerializeField] private Transform miniPlayer;
     [Tooltip("Passive scan radius in chunks on each axis. Scanned chunks are saved per slot.")]
     [SerializeField, Range(1, 10)] private int sampleRadius = 5;
@@ -20,6 +22,8 @@ public sealed class AsteroidDensityMap : MonoBehaviour
     [SerializeField, Min(0f)] private float pointPopDuration = 0.12f;
 
     [Header("Point Appearance")]
+    [Tooltip("Hide map points at or below this density.")]
+[SerializeField, Range(0f, 1f)] private float minimumVisibleDensity = 0.05f;
     [SerializeField, Min(0f)] private float emptyDiameter = 0.04f;
     [SerializeField, Min(0f)] private float fullDiameter = 0.42f;
     [SerializeField] private Gradient densityGradient = new Gradient();
@@ -61,7 +65,16 @@ public sealed class AsteroidDensityMap : MonoBehaviour
     private DensityMapPoiIcon hoveredPoi;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-    private MaterialPropertyBlock pointProperties;
+    private const int PointBatchSize = 500;
+    private static readonly Comparer<Point> PointDepthComparer =
+        Comparer<Point>.Create((a, b) => a.Depth.CompareTo(b.Depth));
+    private readonly List<PointBatch> pointBatches = new List<PointBatch>();
+    private readonly Vector4[] batchColors = new Vector4[PointBatchSize];
+    private int pointLayer;
+    private AsteroidRegionBounds regionBounds;
+    private float regionRadius;
+    private int revealedPointCount;
+    private int settledPointCount;
 
     public static bool IsShowing { get; private set; }
 
@@ -71,7 +84,6 @@ public sealed class AsteroidDensityMap : MonoBehaviour
     private Vector3Int lastScanCenter;
     private int lastScanRadius;
     private bool hasScanned;
-    private int visiblePointCount;
     private float historyRadius;
     private float historyDistance = 24f;
     private bool open;
@@ -84,12 +96,18 @@ public sealed class AsteroidDensityMap : MonoBehaviour
     private float pitch = 25f;
     private float distance = 9f;
 
-    private sealed class Point
+    private struct Point
     {
-        public Transform View;
-        public Renderer Renderer;
+        public Vector3 Position;
+        public Vector4 Color;
         public float Diameter;
         public float Depth;
+    }
+
+    private sealed class PointBatch
+    {
+        public readonly Matrix4x4[] Matrices = new Matrix4x4[PointBatchSize];
+        public readonly MaterialPropertyBlock Properties = new MaterialPropertyBlock();
     }
 
     private void Awake()
@@ -98,7 +116,8 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         mapPanel.alpha = 0f;
         mapPanel.blocksRaycasts = false;
         mapPanel.interactable = false;
-        pointProperties = new MaterialPropertyBlock();
+        pointLayer = LayerMask.NameToLayer("DensityMap");
+        regionBounds = GetComponent<AsteroidRegionBounds>();
         if (miniPlayer != null)
             miniPlayerScale = miniPlayer.localScale;
         ClearPoiTooltip();
@@ -153,17 +172,11 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         }
 
         UpdatePoiIcons();
-        if (!revealing)
-            return;
+    }
 
-        for (int i = 0; i < visiblePointCount; i++)
-        {
-            float delay = revealDelay +
-                revealSweepDuration * i / Mathf.Max(1, visiblePointCount - 1);
-
-            Point point = points[i];
-            point.View.localScale = Vector3.one * (point.Diameter * GetPopScale(delay));
-        }
+    private float GetPointRevealStart(int index)
+    {
+        return revealDelay + revealSweepDuration * index / Mathf.Max(1, points.Count - 1);
     }
 
     private float GetPopScale(float start)
@@ -180,7 +193,7 @@ public sealed class AsteroidDensityMap : MonoBehaviour
     {
         float depth = mapCamera.transform.InverseTransformPoint(worldPosition).z;
         int first = 0;
-        int end = visiblePointCount;
+        int end = points.Count;
         while (first < end)
         {
             int middle = first + (end - first) / 2;
@@ -190,8 +203,7 @@ public sealed class AsteroidDensityMap : MonoBehaviour
                 end = middle;
         }
 
-        int last = Mathf.Max(0, visiblePointCount - 1);
-        return revealDelay + revealSweepDuration * Mathf.Min(first, last) / Mathf.Max(1, last);
+        return GetPointRevealStart(Mathf.Min(first, Mathf.Max(0, points.Count - 1)));
     }
 
     private void OpenMap()
@@ -300,47 +312,104 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         Vector3 halfChunk = Vector3.one * (size * 0.5f);
         float radiusSquared = 0f;
 
-        int index = 0;
+        points.Clear();
+        revealedPointCount = 0;
+        settledPointCount = 0;
+        bool linearColor = QualitySettings.activeColorSpace == ColorSpace.Linear;
+        Matrix4x4 mapToView = mapCamera.transform.worldToLocalMatrix * pointsRoot.localToWorldMatrix;
         foreach (Vector3Int coord in discoveredChunks)
         {
             Vector3 chunkCenter = asteroidManager.ChunkCoordToWorldOrigin(coord) + halfChunk;
             float density = Mathf.Clamp01(asteroidManager.GetDensityForChunk(coord));
-
-            if (index == points.Count)
-            {
-                Transform view = Instantiate(pointPrefab, pointsRoot);
-                points.Add(new Point
-                {
-                    View = view,
-                    Renderer = view.GetComponentInChildren<Renderer>(true)
-                });
-            }
-
-            Point point = points[index++];
             Vector3 position = (chunkCenter - playerPosition) / size;
             radiusSquared = Mathf.Max(radiusSquared, position.sqrMagnitude);
-            point.View.localPosition = position;
-            point.View.localScale = Vector3.zero;
-            point.View.gameObject.SetActive(true);
-            point.Diameter = Mathf.Lerp(emptyDiameter, fullDiameter, density);
 
-            if (point.Renderer != null)
+            if (density <= minimumVisibleDensity)
+                continue;
+
+            Color color = densityGradient.Evaluate(density);
+            points.Add(new Point
             {
-                point.Renderer.GetPropertyBlock(pointProperties);
-                pointProperties.SetColor(BaseColorId, densityGradient.Evaluate(density));
-                point.Renderer.SetPropertyBlock(pointProperties);
-            }
-
-            point.Depth = mapCamera.transform.InverseTransformPoint(point.View.position).z;
+                Position = position,
+                Diameter = Mathf.Lerp(emptyDiameter, fullDiameter, density),
+                Color = linearColor ? color.linear : color,
+                Depth = mapToView.MultiplyPoint3x4(position).z
+            });
         }
 
-        visiblePointCount = index;
-        for (int i = index; i < points.Count; i++)
-            points[i].View.gameObject.SetActive(false);
-
-        points.Sort(0, index, Comparer<Point>.Create((a, b) => a.Depth.CompareTo(b.Depth)));
-
+        points.Sort(PointDepthComparer);
+        PreparePointBatches();
         historyRadius = Mathf.Sqrt(radiusSquared) + Mathf.Max(emptyDiameter, fullDiameter) * 0.5f;
+        if (regionBounds != null)
+            regionRadius = regionBounds.Project(asteroidManager, playerPosition);
+    }
+
+    private void PreparePointBatches()
+    {
+        for (int start = 0; start < points.Count; start += PointBatchSize)
+        {
+            int batchIndex = start / PointBatchSize;
+            if (batchIndex == pointBatches.Count)
+                pointBatches.Add(new PointBatch());
+
+            int count = Mathf.Min(PointBatchSize, points.Count - start);
+            for (int i = 0; i < count; i++)
+                batchColors[i] = points[start + i].Color;
+
+            pointBatches[batchIndex].Properties.SetVectorArray(BaseColorId, batchColors);
+        }
+    }
+
+    private void DrawPoints()
+    {
+        if (pointsMaterial == null || pointLayer < 0)
+            return;
+
+        var renderParams = new RenderParams(pointsMaterial)
+        {
+            camera = mapCamera,
+            layer = pointLayer,
+            renderingLayerMask = 1u << 2,
+            shadowCastingMode = ShadowCastingMode.Off,
+            receiveShadows = false,
+            lightProbeUsage = LightProbeUsage.Off
+        };
+
+        if (regionBounds != null && regionBounds.isActiveAndEnabled)
+            regionBounds.Draw(renderParams, pointsRoot.localToWorldMatrix);
+
+        if (pointsMesh == null || !pointsMaterial.enableInstancing || !SystemInfo.supportsInstancing)
+            return;
+
+        // Revealed points keep their final matrices for the rest of this map session.
+        if (open && settledPointCount < points.Count)
+        {
+            Matrix4x4 mapToWorld = pointsRoot.localToWorldMatrix;
+            for (int i = settledPointCount; i < points.Count; i++)
+            {
+                float scale = GetPopScale(GetPointRevealStart(i));
+                if (scale <= 0f)
+                    break;
+
+                Point point = points[i];
+                pointBatches[i / PointBatchSize].Matrices[i % PointBatchSize] =
+                    mapToWorld * Matrix4x4.TRS(point.Position, Quaternion.identity,
+                        Vector3.one * (point.Diameter * scale));
+
+                if (scale >= 1f)
+                    settledPointCount = i + 1;
+                revealedPointCount = i + 1;
+            }
+        }
+
+        for (int start = 0; start < revealedPointCount; start += PointBatchSize)
+        {
+            PointBatch batch = pointBatches[start / PointBatchSize];
+            renderParams.matProps = batch.Properties;
+            int count = Mathf.Min(PointBatchSize, revealedPointCount - start);
+            for (int submesh = 0; submesh < pointsMesh.subMeshCount; submesh++)
+                Graphics.RenderMeshInstanced(renderParams, pointsMesh, submesh, batch.Matrices, count);
+        }
     }
 
     private void UpdateHistoryDistance()
@@ -348,7 +417,11 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         float verticalHalfFov = mapCamera.fieldOfView * 0.5f * Mathf.Deg2Rad;
         float horizontalHalfFov = Mathf.Atan(Mathf.Tan(verticalHalfFov) * mapCamera.aspect);
         float halfFov = Mathf.Min(verticalHalfFov, horizontalHalfFov);
-        historyDistance = Mathf.Max(24f, historyRadius / Mathf.Sin(halfFov) * 1.05f);
+        float framingRadius = regionBounds != null && regionBounds.isActiveAndEnabled &&
+            regionBounds.IncludeInMapFraming
+            ? Mathf.Max(historyRadius, regionRadius)
+            : historyRadius;
+        historyDistance = Mathf.Max(24f, framingRadius / Mathf.Sin(halfFov) * 1.05f);
     }
 
     private void RecordPoiVisit(Vector3 playerPosition)
@@ -558,7 +631,10 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         Quaternion rotation = Quaternion.Euler(pitch, yaw, 0f);
         Vector3 position = pointsRoot.position + rotation * (Vector3.back * distance);
         mapCamera.transform.SetPositionAndRotation(position, rotation);
-        mapCamera.farClipPlane = Mathf.Max(60f, distance + historyRadius + 1f);
+        float clipRadius = regionBounds != null && regionBounds.isActiveAndEnabled
+            ? Mathf.Max(historyRadius, regionRadius)
+            : historyRadius;
+        mapCamera.farClipPlane = Mathf.Max(60f, distance + clipRadius + 1f);
     }
 
     private void LateUpdate()
@@ -569,6 +645,9 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         // Keep the pause menu blocked until all Update input handlers have run.
         if (ownsGameplayBlock && !open && mapPanel.alpha <= 0f)
             FinishClose();
+
+        if (ownsGameplayBlock)
+            DrawPoints();
     }
 
     private void FinishClose()

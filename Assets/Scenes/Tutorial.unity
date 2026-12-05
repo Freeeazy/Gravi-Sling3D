@@ -5170,6 +5170,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 1616803246}
+  densitySource: {fileID: 103438302}
+  minimumDustDensity: 0.15
+  densityResponseExponent: 1.25
   count: 2000
   seed: 1234567
   regenerateOnStart: 1
@@ -11565,6 +11568,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 1616803246}
+  densitySource: {fileID: 103438302}
+  minimumDustDensity: 0.15
+  densityResponseExponent: 1.25
   count: 2000
   seed: 123456
   regenerateOnStart: 1
@@ -82135,6 +82141,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 1616803246}
+  densitySource: {fileID: 103438302}
+  minimumDustDensity: 0.15
+  densityResponseExponent: 1.25
   count: 600
   seed: 1234
   regenerateOnStart: 1

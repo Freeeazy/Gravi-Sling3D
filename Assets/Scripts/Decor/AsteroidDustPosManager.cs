@@ -16,6 +16,14 @@ public class AsteroidDustPosManager : MonoBehaviour
     [Header("Refs")]
     public Transform player;
 
+    [Header("Dust Density")]
+    [Tooltip("Provides the shared asteroid density mask. Leave empty for full dust density.")]
+    [SerializeField] private AsteroidPosManager densitySource;
+    [Tooltip("Fraction of the baseline dust population visible where rock density is zero.")]
+    [SerializeField, Range(0f, 1f)] private float minimumDustDensity = 0.15f;
+    [Tooltip("Higher values keep low- and mid-density regions sparser.")]
+    [SerializeField, Min(0.01f)] private float densityResponseExponent = 1.25f;
+
     [Header("Counts / Seed")]
     [Min(1)] public int count = 450;
     public int seed = 12345;
@@ -65,6 +73,11 @@ public class AsteroidDustPosManager : MonoBehaviour
     private Vector3[] _driftVel;       // units/sec world-space
     private int[] _hideFrames;         // countdown frames to hide after wrap (renderer can consult)
 
+    private float[] _densityRolls;
+    private bool[] _hiddenByDensity;
+    private bool _useDensityMask;
+    private readonly Dictionary<Vector3Int, float> _dustDensityByChunk = new Dictionary<Vector3Int, float>();
+
     // Smoothed axis
     private Vector3 _wrapFwd = Vector3.forward;
     private Vector3 _cachedForwardInput;
@@ -110,9 +123,13 @@ public class AsteroidDustPosManager : MonoBehaviour
         _angularVelDeg = new Vector3[count];
         _driftVel = new Vector3[count];
         _hideFrames = new int[count];
+        _densityRolls = new float[count];
+        _hiddenByDensity = new bool[count];
 
         // Regeneration repeats the layout for the current seed.
         _rng = new System.Random(seed);
+        // Keep density rolls independent of the placement and drift sequence.
+        var densityRng = new System.Random(seed ^ 0x6E624EB7);
         OrientedBasis basis = GetBasis();
         Vector3 center = player ? player.position : transform.position;
         _hasPositionDrift = false;
@@ -124,6 +141,8 @@ public class AsteroidDustPosManager : MonoBehaviour
 
         for (int i = 0; i < count; i++)
         {
+            _densityRolls[i] = (float)densityRng.NextDouble();
+
             // Place in the hollow shell: inside outer box but outside inner box
             Vector3 local = SamplePointInHollowBox(_rng, outerHalfExtents, innerHalfExtents);
 
@@ -155,6 +174,7 @@ public class AsteroidDustPosManager : MonoBehaviour
             _hideFrames[i] = 0;
         }
 
+        UpdateDensityVisibility();
         OnRegenerated?.Invoke();
     }
 
@@ -247,12 +267,40 @@ public class AsteroidDustPosManager : MonoBehaviour
             if (driftPositions || wrapped)
                 Positions[i] = position;
         }
+
+        UpdateDensityVisibility();
+    }
+
+    private void UpdateDensityVisibility()
+    {
+        _useDensityMask = densitySource && densitySource.useDensity && minimumDustDensity < 1f;
+        if (!_useDensityMask)
+            return;
+
+        // Sample each occupied rock chunk once per update using the current save seed and settings.
+        _dustDensityByChunk.Clear();
+        float minimum = Mathf.Clamp01(minimumDustDensity);
+        float exponent = Mathf.Max(0.01f, densityResponseExponent);
+        for (int i = 0; i < Positions.Length; i++)
+        {
+            Vector3Int chunk = densitySource.WorldToChunkCoord(Positions[i]);
+            if (!_dustDensityByChunk.TryGetValue(chunk, out float dustDensity))
+            {
+                float rockDensity = Mathf.Clamp01(densitySource.GetDensityForChunk(chunk));
+                dustDensity = Mathf.Lerp(minimum, 1f, Mathf.Pow(rockDensity, exponent));
+                _dustDensityByChunk.Add(chunk, dustDensity);
+            }
+
+            _hiddenByDensity[i] = dustDensity < 1f && _densityRolls[i] >= dustDensity;
+        }
     }
 
     /// <summary>
-    /// For your future renderer: if > 0, skip drawing this instance (one-frame "no pop" on wraps).
+    /// Skip drawing instances suppressed by the density mask or briefly hidden after wrapping.
     /// </summary>
-    public bool IsHidden(int index) => _hideFrames != null && (uint)index < (uint)_hideFrames.Length && _hideFrames[index] > 0;
+    public bool IsHidden(int index) =>
+        _hideFrames != null && (uint)index < (uint)_hideFrames.Length &&
+        (_hideFrames[index] > 0 || (_useDensityMask && _hiddenByDensity[index]));
 
     // ----------------- Axis + Basis -----------------
     internal void RegisterRenderer(AsteroidDustInstancedRenderer renderer)

@@ -12,8 +12,14 @@ public class QuestBeaconMarker : MonoBehaviour
     [Header("Highlight")]
     public Color normalColor = Color.white;
     public Color highlightColor = Color.yellow;
+    [SerializeField] private bool useHighlightMaterials;
+    [SerializeField] private Material normalMaterial;
+    [SerializeField] private Material highlightMaterial;
 
     private bool _highlighted;
+    private Material _originalBeaconMaterial;
+    private QuestBeaconImageScale _imageScale;
+    private float _lockStartedAt;
 
     [Header("Ellipse Dead Zone (match pointer values!)")]
     public Vector2 ellipseFrac = new Vector2(0.42f, 0.30f);
@@ -48,22 +54,33 @@ public class QuestBeaconMarker : MonoBehaviour
 
     private void OnDisable()
     {
+        ResetLockAnimation();
         _visible = false;
         _distanceLabelVisible = true;
     }
 
     public void SetHighlighted(bool highlighted)
     {
+        if (highlighted && !_highlighted)
+            _lockStartedAt = Time.unscaledTime;
+
         _highlighted = highlighted;
-        ApplyColor();
+        ApplyHighlight();
+        if (!highlighted)
+            ResetLockAnimation();
     }
 
-    private void ApplyColor()
+    private void ApplyHighlight()
     {
         Color c = _highlighted ? highlightColor : normalColor;
 
         if (beaconImage)
-            beaconImage.color = c;
+        {
+            Material material = _highlighted ? highlightMaterial : normalMaterial;
+            bool useMaterial = useHighlightMaterials && material != null;
+            beaconImage.material = useMaterial ? material : _originalBeaconMaterial;
+            beaconImage.color = useMaterial ? Color.white : c;
+        }
 
         if (distanceText)
             distanceText.color = c;
@@ -73,11 +90,12 @@ public class QuestBeaconMarker : MonoBehaviour
     {
         _rt = (RectTransform)transform;
         if (!beaconImage) beaconImage = GetComponent<Image>();
+        if (beaconImage) _originalBeaconMaterial = beaconImage.material;
 
         _canvas = GetComponentInParent<Canvas>();
         if (_canvas) _canvasRt = _canvas.GetComponent<RectTransform>();
 
-        ApplyColor();
+        ApplyHighlight();
     }
 
     public void SetTarget(Camera cam, Vector3 targetPos, bool hasTarget)
@@ -175,10 +193,37 @@ public class QuestBeaconMarker : MonoBehaviour
         {
             _rt.localScale = Vector3.one;
         }
+
+        UpdateLockAnimation();
+    }
+
+    private void UpdateLockAnimation()
+    {
+        if (!useHighlightMaterials || !_highlighted || !beaconImage)
+        {
+            ResetLockAnimation();
+            return;
+        }
+
+        if (!_imageScale)
+            _imageScale = beaconImage.gameObject.AddComponent<QuestBeaconImageScale>();
+
+        _imageScale.SetScale(QuestBeaconImageScale.EvaluateLockScale(Time.unscaledTime - _lockStartedAt));
+    }
+
+    private void ResetLockAnimation()
+    {
+        if (_imageScale)
+            _imageScale.SetScale(1f);
     }
 
     private void SetVisible(bool on)
     {
+        if (on && !_visible)
+            _lockStartedAt = Time.unscaledTime;
+        else if (!on)
+            ResetLockAnimation();
+
         _visible = on;
         if (beaconImage) beaconImage.enabled = on;
         if (distanceText) distanceText.enabled = on && _distanceLabelVisible;

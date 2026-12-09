@@ -52,6 +52,9 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
     [SerializeField] private RectTransform poiIconLayer;
     [SerializeField] private DensityMapPoiIcon poiIconPrefab;
     [SerializeField] private Sprite stationIcon;
+    [SerializeField] private Sprite questTargetOutline;
+    [SerializeField] private Material questTargetOutlineMaterial;
+    [SerializeField] private NPCQuestManager questManager;
     [SerializeField] private Sprite otherPoiIcon;
     [SerializeField] private PoiIconStyle[] poiIconStyles = System.Array.Empty<PoiIconStyle>();
 
@@ -77,13 +80,17 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
     private Vector3Int? lastPoiVisitChunk;
 
     private readonly List<DensityMapPoiIcon> poiIcons = new List<DensityMapPoiIcon>();
+    private readonly Dictionary<Vector3Int, DensityMapPoiIcon> stationIcons = new Dictionary<Vector3Int, DensityMapPoiIcon>();
+    private readonly HashSet<Vector3Int> markedTargets = new HashSet<Vector3Int>();
+    private readonly List<Image> questTargets = new List<Image>();
     private int visiblePoiCount;
     private DensityMapPoiIcon hoveredPoi;
 
     private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
     private static readonly int LayerOpacityId = Shader.PropertyToID("_LayerOpacity");
+    private static readonly int ClipSphereId = Shader.PropertyToID("_ClipSphere");
 
-    private sealed class CachedSurface
+    internal sealed class CachedSurface
     {
         public readonly Mesh Mesh = new Mesh { name = "Asteroid Density Isosurface" };
         public readonly MaterialPropertyBlock Properties = new MaterialPropertyBlock();
@@ -112,6 +119,9 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
     private float historyDistance = 24f;
     private bool open;
     private bool ownsGameplayBlock;
+    public static bool IsShowing { get; private set; }
+    internal AsteroidPosManager AsteroidManager => asteroidManager;
+    internal int DiscoveryRevision { get; private set; }
     private float previousTimeScale;
     private float revealTime;
     private Vector3 miniPlayerScale;
@@ -171,7 +181,8 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
     {
         ScanNearbyChunks();
 
-        if (Input.GetKeyDown(KeyCode.Backspace) || (open && PauseManager.IsPaused))
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Backspace) ||
+            (open && PauseManager.IsPaused))
         {
             open = false;
         }
@@ -252,6 +263,7 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
 
         previousTimeScale = Time.timeScale;
         ownsGameplayBlock = true;
+        IsShowing = true;
         UIBlock.IsUIOpen = true;
         Time.timeScale = 0f;
 
@@ -311,6 +323,7 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
             return;
 
         hasScanned = true;
+        DiscoveryRevision++;
         lastScanCenter = center;
         lastScanRadius = sampleRadius;
         for (int z = -sampleRadius; z <= sampleRadius; z++)
@@ -353,16 +366,7 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
             if (surfaceSamples == null || surfaceSamples.Length != sampleCount)
                 surfaceSamples = new float[sampleCount];
 
-            int index = 0;
-            for (int z = 0; z < stride; z++)
-            for (int y = 0; y < stride; y++)
-            for (int x = 0; x < stride; x++)
-            {
-                Vector3Int chunk = origin + new Vector3Int(x, y, z);
-                surfaceSamples[index++] = discoveredChunks.Contains(chunk)
-                    ? Mathf.Clamp01(asteroidManager.GetDensityForChunk(chunk))
-                    : float.NaN;
-            }
+            SampleDensityGrid(origin, stride, surfaceSamples);
 
             surfaceKey = key;
             hasSampledSurface = true;
@@ -375,30 +379,49 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
     private void RefreshSurfaceMeshes()
     {
         refreshSurfaces = false;
-        int count = densitySurfaces?.Length ?? 0;
-        for (int i = cachedSurfaces.Count - 1; i >= count; i--)
+        RefreshSurfaceMeshes(cachedSurfaces, surfaceSamples, surfaceKey.size, sampleRevision);
+    }
+
+    internal void SampleDensityGrid(Vector3Int origin, int stride, float[] samples)
+    {
+        int index = 0;
+        for (int z = 0; z < stride; z++)
+        for (int y = 0; y < stride; y++)
+        for (int x = 0; x < stride; x++)
         {
-            if (cachedSurfaces[i] != null)
-                Destroy(cachedSurfaces[i].Mesh);
-            cachedSurfaces.RemoveAt(i);
+            Vector3Int chunk = origin + new Vector3Int(x, y, z);
+            samples[index++] = discoveredChunks.Contains(chunk)
+                ? Mathf.Clamp01(asteroidManager.GetDensityForChunk(chunk))
+                : float.NaN;
+        }
+    }
+
+    internal void RefreshSurfaceMeshes(List<CachedSurface> surfaces, float[] samples, int size, int revision)
+    {
+        int count = densitySurfaces?.Length ?? 0;
+        for (int i = surfaces.Count - 1; i >= count; i--)
+        {
+            if (surfaces[i] != null)
+                Destroy(surfaces[i].Mesh);
+            surfaces.RemoveAt(i);
         }
 
         for (int i = 0; i < count; i++)
         {
-            if (i == cachedSurfaces.Count)
-                cachedSurfaces.Add(null);
+            if (i == surfaces.Count)
+                surfaces.Add(null);
 
             DensitySurface layer = densitySurfaces[i];
             if (layer == null || !layer.enabled)
                 continue;
 
-            CachedSurface cached = cachedSurfaces[i] ??= new CachedSurface();
+            CachedSurface cached = surfaces[i] ??= new CachedSurface();
             float threshold = Mathf.Clamp01(layer.threshold);
-            if (cached.SampleRevision == sampleRevision && cached.Threshold == threshold)
+            if (cached.SampleRevision == revision && cached.Threshold == threshold)
                 continue;
 
-            DensityMarchingCubes.Build(cached.Mesh, surfaceSamples, surfaceKey.size, threshold);
-            cached.SampleRevision = sampleRevision;
+            DensityMarchingCubes.Build(cached.Mesh, samples, size, threshold);
+            cached.SampleRevision = revision;
             cached.Threshold = threshold;
         }
     }
@@ -428,15 +451,38 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
             return;
 
         Matrix4x4 matrix = pointsRoot.localToWorldMatrix * Matrix4x4.Translate(surfaceOffset);
-        for (int i = 0; i < Mathf.Min(cachedSurfaces.Count, densitySurfaces?.Length ?? 0); i++)
+        DrawSurfaceMeshes(cachedSurfaces, renderParams, matrix, Vector4.zero);
+    }
+
+    internal void DrawMinimapSurfaces(List<CachedSurface> surfaces, Camera camera, int layer,
+        Matrix4x4 matrix, Vector4 clipSphere)
+    {
+        var renderParams = new RenderParams(surfaceMaterial)
+        {
+            camera = camera,
+            layer = layer,
+            renderingLayerMask = 1u << 2,
+            shadowCastingMode = ShadowCastingMode.Off,
+            receiveShadows = false,
+            lightProbeUsage = LightProbeUsage.Off
+        };
+        DrawSurfaceMeshes(surfaces, renderParams, matrix, clipSphere);
+    }
+
+    private void DrawSurfaceMeshes(List<CachedSurface> surfaces, RenderParams renderParams,
+        Matrix4x4 matrix, Vector4 clipSphere)
+    {
+        for (int i = 0; i < Mathf.Min(surfaces.Count, densitySurfaces?.Length ?? 0); i++)
         {
             DensitySurface layer = densitySurfaces[i];
-            CachedSurface cached = cachedSurfaces[i];
-            if (layer == null || !layer.enabled || cached == null || cached.Mesh.GetIndexCount(0) == 0)
+            CachedSurface cached = surfaces[i];
+            if (layer == null || !layer.enabled || cached == null || cached.Mesh.subMeshCount == 0 ||
+                cached.Mesh.GetIndexCount(0) == 0)
                 continue;
 
             cached.Properties.SetColor(BaseColorId, layer.color);
             cached.Properties.SetFloat(LayerOpacityId, layer.opacity);
+            cached.Properties.SetVector(ClipSphereId, clipSphere);
             renderParams.matProps = cached.Properties;
             Graphics.RenderMesh(renderParams, cached.Mesh, 0, matrix);
         }
@@ -489,6 +535,7 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
     private void BuildPoiIcons()
     {
         visiblePoiCount = 0;
+        stationIcons.Clear();
         if (stationManager != null && poiIconLayer != null && poiIconPrefab != null)
         {
             Vector3 playerPosition = asteroidManager.player.position;
@@ -509,6 +556,16 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
 
         for (int i = visiblePoiCount; i < poiIcons.Count; i++)
             poiIcons[i].gameObject.SetActive(false);
+
+        foreach (var target in questTargets)
+            target.transform.SetAsLastSibling();
+
+        NPCQuestManager manager = GetQuestManager();
+        if (questTargetOutline != null && manager != null)
+        {
+            foreach (var quest in manager.ActiveQuests)
+                historyRadius = Mathf.Max(historyRadius, GetQuestMapPosition(quest).magnitude);
+        }
     }
 
     private void AddPoiIcon(Vector3Int coord, Vector3 playerPosition)
@@ -530,24 +587,7 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
 
         DensityMapPoiIcon icon = poiIcons[visiblePoiCount++];
         Vector3 mapPosition = (position - playerPosition) / asteroidManager.chunkSize;
-        Sprite sprite = type == POIType.Station ? stationIcon : otherPoiIcon;
-
-        Color tint = Color.white;
-        foreach (PoiIconStyle style in poiIconStyles)
-        {
-            if (style == null || style.type != type)
-                continue;
-
-            tint = style.tint;
-            if (style.variants != null && style.variants.Length > 0)
-            {
-                uint hash = unchecked((uint)StationNameUtil.StationId(coord, stationManager.globalSeed));
-                Sprite variant = style.variants[(int)(hash % (uint)style.variants.Length)];
-                if (variant != null)
-                    sprite = variant;
-            }
-            break;
-        }
+        GetPoiIconAppearance(coord, type, out Sprite sprite, out Color tint);
 
         if (type != POIType.Station && poiProxyManager != null)
         {
@@ -563,8 +603,31 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
         }
 
         icon.Configure(mapPosition, label, sprite, tint, ShowPoiTooltip, HidePoiTooltip);
+        if (type == POIType.Station)
+            stationIcons.Add(coord, icon);
         icon.RevealStart = revealDelay;
         historyRadius = Mathf.Max(historyRadius, mapPosition.magnitude);
+    }
+
+    private void GetPoiIconAppearance(Vector3Int coord, POIType type, out Sprite sprite, out Color tint)
+    {
+        sprite = type == POIType.Station ? stationIcon : otherPoiIcon;
+        tint = Color.white;
+        foreach (PoiIconStyle style in poiIconStyles)
+        {
+            if (style == null || style.type != type)
+                continue;
+
+            tint = style.tint;
+            if (style.variants != null && style.variants.Length > 0)
+            {
+                uint hash = unchecked((uint)StationNameUtil.StationId(coord, stationManager.globalSeed));
+                Sprite variant = style.variants[(int)(hash % (uint)style.variants.Length)];
+                if (variant != null)
+                    sprite = variant;
+            }
+            break;
+        }
     }
 
     private void UpdatePoiIcons()
@@ -593,6 +656,75 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
             icon.Rect.anchoredPosition = Vector2.zero;
             icon.Rect.localScale = poiIconPrefab.Rect.localScale * popScale;
         }
+
+        UpdateQuestTargets();
+    }
+
+    private NPCQuestManager GetQuestManager()
+    {
+        if (questManager != null)
+            return questManager;
+
+        var packages = PackageDurabilityManager.Instance;
+        return packages != null ? packages.questManager : null;
+    }
+
+    private Vector3 GetQuestMapPosition(NPCQuestManager.ActiveQuest quest)
+    {
+        if (stationIcons.TryGetValue(quest.toCoord, out DensityMapPoiIcon station))
+            return station.MapPosition;
+
+        return (quest.toWorldPos - asteroidManager.player.position) / Mathf.Max(1f, asteroidManager.chunkSize);
+    }
+
+    private void UpdateQuestTargets()
+    {
+        int count = 0;
+        NPCQuestManager manager = GetQuestManager();
+        float elapsed = revealTime - revealDelay;
+        if (manager != null && questTargetOutline != null && poiIconLayer != null && elapsed >= 0f)
+        {
+            float lockScale = QuestBeaconImageScale.EvaluateLockScale(elapsed);
+            Vector3 outlineScale = (poiIconPrefab != null ? poiIconPrefab.Rect.localScale : Vector3.one) * lockScale;
+            markedTargets.Clear();
+            foreach (var quest in manager.ActiveQuests)
+            {
+                if (!markedTargets.Add(quest.toCoord))
+                    continue;
+
+                Vector3 viewport = mapCamera.WorldToViewportPoint(pointsRoot.TransformPoint(GetQuestMapPosition(quest)));
+                if (viewport.z < mapCamera.nearClipPlane || viewport.z > mapCamera.farClipPlane ||
+                    viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f)
+                    continue;
+
+                if (count == questTargets.Count)
+                    questTargets.Add(CreateQuestTarget());
+
+                var target = questTargets[count++];
+                var rect = target.rectTransform;
+                rect.anchorMin = rect.anchorMax = new Vector2(viewport.x, viewport.y);
+                rect.anchoredPosition = Vector2.zero;
+                rect.localScale = outlineScale;
+                target.gameObject.SetActive(true);
+            }
+        }
+
+        for (int i = count; i < questTargets.Count; i++)
+            questTargets[i].gameObject.SetActive(false);
+    }
+
+    private Image CreateQuestTarget()
+    {
+        var outline = new GameObject("Quest Target", typeof(Image)).GetComponent<Image>();
+        var rect = outline.rectTransform;
+        rect.SetParent(poiIconLayer, false);
+        rect.sizeDelta = poiIconPrefab != null ? poiIconPrefab.Rect.rect.size * 1.5f : Vector2.one * 32f;
+        outline.sprite = questTargetOutline;
+        outline.material = questTargetOutlineMaterial;
+        outline.preserveAspect = true;
+        outline.raycastTarget = false;
+
+        return outline;
     }
 
     private void ShowPoiTooltip(DensityMapPoiIcon icon)
@@ -707,12 +839,19 @@ public sealed class AsteroidDensityMarchingCubesMap : MonoBehaviour
             UIBlock.IsUIOpen = false;
         }
         ownsGameplayBlock = false;
+        IsShowing = false;
         open = false;
         ClearPoiTooltip();
     }
 
     private void OnDestroy()
     {
+        foreach (var target in questTargets)
+        {
+            if (target != null)
+                Destroy(target.gameObject);
+        }
+
         foreach (CachedSurface cached in cachedSurfaces)
         {
             if (cached != null)

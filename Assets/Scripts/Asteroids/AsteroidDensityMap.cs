@@ -78,6 +78,11 @@ public sealed class AsteroidDensityMap : MonoBehaviour
 
     public static bool IsShowing { get; private set; }
 
+    internal AsteroidPosManager AsteroidManager => asteroidManager;
+    internal Mesh PointsMesh => pointsMesh;
+    internal Material PointsMaterial => pointsMaterial;
+    internal int DiscoveryRevision { get; private set; }
+
     private readonly List<Point> points = new List<Point>();
     private readonly HashSet<Vector3Int> discoveredChunks = new HashSet<Vector3Int>();
     private GraviSaveData discoverySave;
@@ -293,6 +298,7 @@ public sealed class AsteroidDensityMap : MonoBehaviour
             return;
 
         hasScanned = true;
+        DiscoveryRevision++;
         lastScanCenter = center;
         lastScanRadius = sampleRadius;
         for (int z = -sampleRadius; z <= sampleRadius; z++)
@@ -315,24 +321,21 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         points.Clear();
         revealedPointCount = 0;
         settledPointCount = 0;
-        bool linearColor = QualitySettings.activeColorSpace == ColorSpace.Linear;
         Matrix4x4 mapToView = mapCamera.transform.worldToLocalMatrix * pointsRoot.localToWorldMatrix;
         foreach (Vector3Int coord in discoveredChunks)
         {
             Vector3 chunkCenter = asteroidManager.ChunkCoordToWorldOrigin(coord) + halfChunk;
-            float density = Mathf.Clamp01(asteroidManager.GetDensityForChunk(coord));
             Vector3 position = (chunkCenter - playerPosition) / size;
             radiusSquared = Mathf.Max(radiusSquared, position.sqrMagnitude);
 
-            if (density <= minimumVisibleDensity)
+            if (!TrySamplePointAppearance(coord, out float diameter, out Color color))
                 continue;
 
-            Color color = densityGradient.Evaluate(density);
             points.Add(new Point
             {
                 Position = position,
-                Diameter = Mathf.Lerp(emptyDiameter, fullDiameter, density),
-                Color = linearColor ? color.linear : color,
+                Diameter = diameter,
+                Color = color,
                 Depth = mapToView.MultiplyPoint3x4(position).z
             });
         }
@@ -342,6 +345,33 @@ public sealed class AsteroidDensityMap : MonoBehaviour
         historyRadius = Mathf.Sqrt(radiusSquared) + Mathf.Max(emptyDiameter, fullDiameter) * 0.5f;
         if (regionBounds != null)
             regionRadius = regionBounds.Project(asteroidManager, playerPosition);
+    }
+
+    internal bool IsDiscovered(Vector3Int coord) => discoveredChunks.Contains(coord);
+
+    private bool TrySamplePointAppearance(Vector3Int coord, out float diameter, out Color color)
+    {
+        float density = Mathf.Clamp01(asteroidManager.GetDensityForChunk(coord));
+        diameter = 0f;
+        color = default;
+        if (density <= minimumVisibleDensity)
+            return false;
+
+        diameter = Mathf.Lerp(emptyDiameter, fullDiameter, density);
+        color = densityGradient.Evaluate(density);
+        if (QualitySettings.activeColorSpace == ColorSpace.Linear)
+            color = color.linear;
+        return true;
+    }
+
+    internal bool TrySampleDiscoveredPoint(Vector3Int coord, out float diameter, out Color color)
+    {
+        if (IsDiscovered(coord))
+            return TrySamplePointAppearance(coord, out diameter, out color);
+
+        diameter = 0f;
+        color = default;
+        return false;
     }
 
     private void PreparePointBatches()

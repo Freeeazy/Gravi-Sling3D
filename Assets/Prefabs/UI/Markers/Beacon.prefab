@@ -93,6 +93,9 @@ MonoBehaviour:
   distanceText: {fileID: 4860816666304760690}
   normalColor: {r: 1, g: 1, b: 1, a: 1}
   highlightColor: {r: 0, g: 0.92156863, b: 1, a: 1}
+  useHighlightMaterials: 1
+  normalMaterial: {fileID: 2100000, guid: a15c3fe6ff7cb9e41afd490efc06c928, type: 2}
+  highlightMaterial: {fileID: 2100000, guid: 0b69149bff5febb4e8ef5c1a97447531, type: 2}
   ellipseFrac: {x: 0.42, y: 0.3}
   ellipsePaddingPx: {x: 40, y: 40}
   maxDistance: 1100
@@ -173,8 +176,8 @@ MonoBehaviour:
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
-    rgba: 2533359615
-  m_fontColor: {r: 1, g: 1, b: 1, a: 0.5882353}
+    rgba: 3372220415
+  m_fontColor: {r: 1, g: 1, b: 1, a: 0.78431374}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:

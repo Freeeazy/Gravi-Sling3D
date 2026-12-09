@@ -5,6 +5,7 @@ Shader "Gravi-Sling/Density Map Surface"
         [HDR] _BaseColor ("Base Color", Color) = (1, 1, 1, 1)
         _BaseOpacity ("Base Opacity Multiplier", Range(0, 1)) = 1
         [HideInInspector] _LayerOpacity ("Layer Opacity", Range(0, 1)) = 1
+        [HideInInspector] _ClipSphere ("Clip Sphere", Vector) = (0, 0, 0, 0)
         _FresnelPower ("Fresnel Power", Range(0.5, 8)) = 3
         _RimOpacity ("Rim Opacity", Range(0, 1)) = 0.32
         _EmissionStrength ("Rim Emission Strength", Range(0, 4)) = 0.65
@@ -18,7 +19,7 @@ Shader "Gravi-Sling/Density Map Surface"
         {
             Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
             ZWrite Off
-            Cull Back
+            Cull Off
 
             HLSLPROGRAM
             #pragma vertex Vert
@@ -32,6 +33,7 @@ Shader "Gravi-Sling/Density Map Surface"
                 float _FresnelPower;
                 float _RimOpacity;
                 float _EmissionStrength;
+                float4 _ClipSphere;
             CBUFFER_END
 
             struct Attributes
@@ -58,8 +60,14 @@ Shader "Gravi-Sling/Density Map Surface"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                if (_ClipSphere.w > 0.0)
+                {
+                    float3 offset = input.positionWS - _ClipSphere.xyz;
+                    clip(_ClipSphere.w * _ClipSphere.w - dot(offset, offset));
+                }
+
                 float3 view = GetWorldSpaceNormalizeViewDir(input.positionWS);
-                float facing = saturate(dot(SafeNormalize(input.normalWS), view));
+                float facing = saturate(abs(dot(SafeNormalize(input.normalWS), view)));
                 float rim = pow(1.0 - facing, _FresnelPower);
                 float fill = saturate(_BaseOpacity * _LayerOpacity);
                 float alpha = saturate(fill + (1.0 - fill) * rim * _RimOpacity);

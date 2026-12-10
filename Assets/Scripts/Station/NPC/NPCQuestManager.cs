@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using TMPro;
 
 public class NPCQuestManager : MonoBehaviour
 {
@@ -27,6 +28,7 @@ public class NPCQuestManager : MonoBehaviour
 
     [Header("Accepted Quests")]
     public int maxAcceptedQuests = 5;
+    public TMP_Text cargoHoldCount;
 
     [Header("Credit Rewards")]
     public float baseCreditReward = 100f;
@@ -303,6 +305,11 @@ public class NPCQuestManager : MonoBehaviour
 
     public IReadOnlyList<ActiveQuest> ActiveQuests => _active;
 
+    private void OnEnable()
+    {
+        RefreshCargoHoldCount();
+    }
+
     /// Call this when opening quest board / arriving at a station.
     public void RefreshOffersForStation(Vector3 stationWorldPos, List<NPCData> stationNpcs = null)
     {
@@ -523,6 +530,7 @@ public class NPCQuestManager : MonoBehaviour
         };
 
         _active.Add(q);
+        RefreshCargoHoldCount();
         if (PackageDurabilityManager.Instance != null)
             PackageDurabilityManager.Instance.RegisterQuest(q);
         RefreshClosestQuest();
@@ -561,6 +569,7 @@ public class NPCQuestManager : MonoBehaviour
 
         if (completed > 0)
         {
+            RefreshCargoHoldCount();
             RefreshClosestQuest();
 
             if (SaveManager.Instance != null)
@@ -591,6 +600,7 @@ public class NPCQuestManager : MonoBehaviour
                 if (WantedLevelManager.Instance != null)
                     WantedLevelManager.Instance.RemovePackageHeat(_active[i].questId);
                 _active.RemoveAt(i);
+                RefreshCargoHoldCount();
                 RefreshClosestQuest();
 
                 HandleFailedQuestPenalty(failedQuest);
@@ -1332,5 +1342,10 @@ public class NPCQuestManager : MonoBehaviour
             default:
                 return "<color=#FFFFFF>Delivery Complete</color>";
         }
+    }
+    private void RefreshCargoHoldCount()
+    {
+        if (cargoHoldCount != null)
+            cargoHoldCount.text = $"{_active.Count:00} / {maxAcceptedQuests:00}";
     }
 }

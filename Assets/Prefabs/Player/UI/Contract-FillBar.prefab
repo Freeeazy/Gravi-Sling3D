@@ -1082,6 +1082,7 @@ MonoBehaviour:
   damageDrainSpeed: 20
   damageTextHoldTime: 1
   damageColor: '#FF3D3D'
+  fallbackPackageColor: {r: 1, g: 1, b: 1, a: 1}
 --- !u!222 &7112756025335341927
 CanvasRenderer:
   m_ObjectHideFlags: 0

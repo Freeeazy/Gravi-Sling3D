@@ -22,14 +22,14 @@ public class PackageDurabilityManager : MonoBehaviour
         public float integrity;
         public float timeRemaining;
         public OpenQuestBoard timerStartBoard;
-        public ActiveContractCardUI card;
+        public IconContractCardUI card;
         public CargoEffectType cargoEffectType;
         public Color deliveryItemColor;
     }
 
     [Header("Refs")]
     public Transform player;
-    public ActiveContractCardUI contractCardPrefab;
+    public IconContractCardUI contractCardPrefab;
     public Transform contractCardParent;
 
     [Header("Delivery Items")]
@@ -167,7 +167,7 @@ public class PackageDurabilityManager : MonoBehaviour
             return;
         }
 
-        ActiveContractCardUI card = Instantiate(contractCardPrefab, contractCardParent);
+        IconContractCardUI card = Instantiate(contractCardPrefab, contractCardParent);
 
         if (ContractCardJitterManager.Instance != null)
         {

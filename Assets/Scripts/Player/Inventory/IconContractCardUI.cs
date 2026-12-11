@@ -20,6 +20,7 @@ public class IconContractCardUI : MonoBehaviour
 
     [SerializeField] private float damageHoldTime = 0.25f;
     [SerializeField] private float damageDrainSpeed = 35f;
+    [SerializeField] private ParticleSystem damageParticles;
 
     [Header("Damage Text")]
     [SerializeField] private float damageTextHoldTime = 1f;
@@ -128,6 +129,12 @@ public class IconContractCardUI : MonoBehaviour
     {
         if (damageAmount <= 0f)
             return;
+
+        if (damageParticles)
+        {
+            damageParticles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            damageParticles.Play(true);
+        }
 
         if (damageTextRoutine != null)
             StopCoroutine(damageTextRoutine);

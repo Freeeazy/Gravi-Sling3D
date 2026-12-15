@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbff4b97e93adc346af99f47f3ea84d6, type: 3}
+  m_Name: Vice
+  m_EditorClassIdentifier: 
+  displayName: Vice
+  icon: {fileID: 21300000, guid: a03e0b6d53b974046aa38e64c9d3d1ae, type: 3}
+  tint: {r: 0.65, g: 0.4, b: 0.9, a: 1}
+  defaultHP: 12
+  defaultFragility: 2
+  defaultWeight: 0.5
+  minPay: 120
+  maxPay: 400
+  items:
+  - {fileID: 11400000, guid: 6c08cd7ed5a44c568ec4df982970f528, type: 2}
+  - {fileID: 11400000, guid: 14e334a3cfd94f15a511eb506ed54967, type: 2}
+  - {fileID: 11400000, guid: 004630c3992a46b19de6e784dcb3c4a0, type: 2}
+  - {fileID: 11400000, guid: eedb79aa7b074501b04c91da1c0c59f5, type: 2}
+  - {fileID: 11400000, guid: 2cd64c75e2514a34bab2769549fb580b, type: 2}

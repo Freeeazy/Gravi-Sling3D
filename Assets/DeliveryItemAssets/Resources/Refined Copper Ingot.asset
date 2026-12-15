@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a0b3b15f1e455d54ab4e1a9cb0fa6cc9, type: 3}
+  m_Name: Refined Copper Ingot
+  m_EditorClassIdentifier: 
+  displayName: Refined Copper Ingot
+  icon: {fileID: 21300000, guid: db0f525948e22a54db06a9e043e8b4e4, type: 3}
+  category: {fileID: 11400000, guid: e2e8f68dca8d46dbb4439f488d7bfb43, type: 2}
+  valueTier: 1
+  overrideHP: 0
+  maxHP: 25
+  overrideFragility: 0
+  fragility: 1
+  overrideWeight: 0
+  weight: 1
+  overridePay: 0
+  basePay: 100

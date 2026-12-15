@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbff4b97e93adc346af99f47f3ea84d6, type: 3}
+  m_Name: Tools
+  m_EditorClassIdentifier: 
+  displayName: Tools
+  icon: {fileID: 21300000, guid: 68216e80356a7354eb7ec6b6ed928e37, type: 3}
+  tint: {r: 0.95, g: 0.55, b: 0.2, a: 1}
+  defaultHP: 40
+  defaultFragility: 0
+  defaultWeight: 3
+  minPay: 60
+  maxPay: 180
+  items:
+  - {fileID: 11400000, guid: 0f9bf3b2e80b4f82860457b3c947e64e, type: 2}
+  - {fileID: 11400000, guid: e26ce3eae05945daaa454271665e5a7c, type: 2}
+  - {fileID: 11400000, guid: e99c4f2c019c499dbfd6f3b23c9308e2, type: 2}
+  - {fileID: 11400000, guid: 233c5f5f79454a74929ff96ce49b4689, type: 2}
+  - {fileID: 11400000, guid: 3cda73ebb4bf47a4bc043c3a2822edcf, type: 2}
+  - {fileID: 11400000, guid: d9e31ffb56c74cf6947e40ed504bb2e3, type: 2}
+  - {fileID: 11400000, guid: 2b18e01e48f742309356e6caa6351d21, type: 2}
+  - {fileID: 11400000, guid: c9248202f2004ab395d4610e3d4319f6, type: 2}
+  - {fileID: 11400000, guid: bf18830440d640e49515fc87d7b7d775, type: 2}
+  - {fileID: 11400000, guid: c7899d6655574fc293a769ff1b4c648a, type: 2}
+  - {fileID: 11400000, guid: 030838fc00b54c3e83175e16b4e30a17, type: 2}
+  - {fileID: 11400000, guid: be07ba3d665c4d7aa14c3445aab323d6, type: 2}
+  - {fileID: 11400000, guid: 476b5f2d4a504fd98db635f0b7dc75ad, type: 2}
+  - {fileID: 11400000, guid: 16069f796a734ed4a1444d8126866f84, type: 2}
+  - {fileID: 11400000, guid: f7b80d2e05654d2b99d6b12554283569, type: 2}
+  - {fileID: 11400000, guid: 4308132963f6456d9253afe7ef54c477, type: 2}

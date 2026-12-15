@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fbff4b97e93adc346af99f47f3ea84d6, type: 3}
+  m_Name: Safety Gear
+  m_EditorClassIdentifier: 
+  displayName: Safety Gear
+  icon: {fileID: 21300000, guid: 5829b013ed9bc2643b9abe09fdacf6dc, type: 3}
+  tint: {r: 0.95, g: 0.85, b: 0.25, a: 1}
+  defaultHP: 35
+  defaultFragility: 0
+  defaultWeight: 2
+  minPay: 70
+  maxPay: 200
+  items:
+  - {fileID: 11400000, guid: 9ed7932030734cc693526ca4a2438045, type: 2}
+  - {fileID: 11400000, guid: b92b6cd2b0f24e4887e12b989c9a89e3, type: 2}
+  - {fileID: 11400000, guid: 4401377601ee4c419b2522ab2aa3210c, type: 2}
+  - {fileID: 11400000, guid: 3acb901d2fb348d896ade10ee67d251d, type: 2}
+  - {fileID: 11400000, guid: 52e6f1e8e7684b1791d926b786f6424a, type: 2}
+  - {fileID: 11400000, guid: a8302356875f43ee8a110dcecfcf8d49, type: 2}
+  - {fileID: 11400000, guid: cae9553ee6ed439a8a8ede48cc802423, type: 2}
+  - {fileID: 11400000, guid: 4a096053990341bab856cc94b4ba28a5, type: 2}
+  - {fileID: 11400000, guid: 655509b1c0b247bc83e07a1dfb7e3125, type: 2}
+  - {fileID: 11400000, guid: 7fa5c111f39845c4a2cb67c09b73f4fc, type: 2}
+  - {fileID: 11400000, guid: 56ca61128a7148a2a5fba1f455d83ec3, type: 2}
+  - {fileID: 11400000, guid: 7465ac3b18334962abc0d1a6a751b553, type: 2}
+  - {fileID: 11400000, guid: 5994e4bd7c4248e9ba6795d5a990e3f4, type: 2}
+  - {fileID: 11400000, guid: 11abc0ddce3740f199532256bb80e37d, type: 2}
+  - {fileID: 11400000, guid: f274fa61817d48818dfe7630ce0a8cf3, type: 2}
+  - {fileID: 11400000, guid: 1ad4a137233c4ad1a50439a3a9e0214e, type: 2}
+  - {fileID: 11400000, guid: a35d6dfc39454b0a959789618adee671, type: 2}
+  - {fileID: 11400000, guid: 2dbaf24c3af842bc8b3913f3d3d59bc3, type: 2}
+  - {fileID: 11400000, guid: 62a89823b8544e6d9ef9e07b6e905836, type: 2}
+  - {fileID: 11400000, guid: 5ab354ce21de4bdda5e1de07071ad5f9, type: 2}
+  - {fileID: 11400000, guid: 399443d2413b4e1d8f19b34c465b2cbc, type: 2}
+  - {fileID: 11400000, guid: 47ec805fda96450dafee25716b319c94, type: 2}
+  - {fileID: 11400000, guid: 2a2c1cf6d7aa40f1b1c99a2c8393221c, type: 2}
+  - {fileID: 11400000, guid: b2b7c39f6d4c4470abce642979275864, type: 2}
+  - {fileID: 11400000, guid: 2786958706154fcdac5119fef9d0a763, type: 2}

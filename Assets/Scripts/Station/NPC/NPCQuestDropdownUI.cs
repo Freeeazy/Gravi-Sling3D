@@ -117,7 +117,7 @@ public class NPCQuestDropdownUI : MonoBehaviour
 
     public NPCQuestManager.QuestOffer CurrentOffer { get; private set; }
 
-    private int _currentNpcId = -1;
+    private int _currentOrderId = -1;
 
     private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
     private Material _deliveryBorderMaterial;
@@ -196,12 +196,12 @@ public class NPCQuestDropdownUI : MonoBehaviour
     }
 
 
-    public void ShowForNpc(int npcId)
+    public void ShowForOrder(int orderId)
     {
-        _currentNpcId = npcId;
+        _currentOrderId = orderId;
         CurrentOffer = default;
 
-        if (questManager && questManager.TryGetOffer(npcId, out var offer) && offer.valid)
+        if (questManager && questManager.TryGetOffer(orderId, out var offer) && offer.valid)
         {
             CurrentOffer = offer;
             if (distanceText)
@@ -227,7 +227,7 @@ public class NPCQuestDropdownUI : MonoBehaviour
             UpdateQuestFlavorDisplay(default);
         }
 
-        if (questManager && !questManager.HasActiveQuestFromNpc(npcId))
+        if (CurrentOffer.valid && !questManager.HasActiveOrder(orderId))
         {
             if (acceptButton)
                 acceptButton.enabled = true;
@@ -253,21 +253,10 @@ public class NPCQuestDropdownUI : MonoBehaviour
             return;
         }
 
-        if (_currentNpcId < 0)
-        {
-            Debug.LogWarning("[NPCQuestDropdownUI] No npc selected (_currentNpcId < 0). Did you call ShowForNpc()?");
-            return;
-        }
-
-        bool ok = questManager.AcceptQuest(_currentNpcId);
-        Debug.Log(ok
-            ? $"[NPCQuestDropdownUI] Accepted quest from npcId={_currentNpcId}"
-            : $"[NPCQuestDropdownUI] Accept failed for npcId={_currentNpcId} (max quests? duplicate? no offer?)");
-
-        if (ok)
+        if (_currentOrderId >= 0 && questManager.AcceptQuest(_currentOrderId, out int questId))
         {
             if (PackageDurabilityManager.Instance != null)
-                PackageDurabilityManager.Instance.DeferQuestTimerUntilBoardCloses(_currentNpcId, questBoard);
+                PackageDurabilityManager.Instance.DeferQuestTimerUntilBoardCloses(questId, questBoard);
             if (acceptButton)
                 acceptButton.enabled = false;
             if (acceptText)
@@ -277,7 +266,7 @@ public class NPCQuestDropdownUI : MonoBehaviour
 
     public void ResetUI()
     {
-        _currentNpcId = -1;
+        _currentOrderId = -1;
         CurrentOffer = default;
         if (distanceText) distanceText.text = "----";
         UpdateRewardDisplay(default);

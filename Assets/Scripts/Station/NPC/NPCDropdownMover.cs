@@ -10,7 +10,7 @@ public class NPCDropdownMover : MonoBehaviour
     public NPCQuestDropdownUI dropdownUI;
 
     [Header("Wiring")]
-    [Tooltip("Assign the same 10 rows the NPCManager uses (or fewer if you want).")]
+    [Tooltip("Rows used by the original quest board.")]
     public NPCUILink[] rows;
 
     [Tooltip("The dropdown panel GameObject that gets moved under the clicked row.")]
@@ -50,14 +50,47 @@ public class NPCDropdownMover : MonoBehaviour
     private void OnEnable()
     {
         HookRowButtons();
-        ResetDropdown(); // whenever board opens, start collapsed
+        if (dropdownUI && dropdownUI.questManager)
+            dropdownUI.questManager.StationOrdersChanged += RefreshRows;
+        RefreshRows();
     }
 
     private void OnDisable()
     {
-        // QuestBoard closed -> reset
+        if (dropdownUI && dropdownUI.questManager)
+            dropdownUI.questManager.StationOrdersChanged -= RefreshRows;
         ResetDropdown();
         UnhookRowButtons();
+    }
+
+    private void RefreshRows()
+    {
+        ResetDropdown();
+        if (!dropdownUI || !dropdownUI.questManager || rows == null) return;
+        var manager = dropdownUI.questManager;
+        var orders = manager.LegacyOrders;
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            if (!row) continue;
+            row.SetRowActive(i < orders.Count);
+            if (i >= orders.Count) continue;
+
+            var order = orders[i];
+            row.Bind(order.Client);
+            if (manager.TryGetOffer(order.OrderId, out var offer))
+            {
+                row.SetDistance(offer.distance);
+                row.SetDeliveryType(offer.deliveryType);
+                row.SetQuestPreview(manager, offer);
+            }
+            else
+            {
+                row.ClearDistance();
+                row.ClearDeliveryType();
+                row.ClearQuestPreview();
+            }
+        }
     }
 
     private void HookRowButtons()
@@ -116,9 +149,8 @@ public class NPCDropdownMover : MonoBehaviour
 
         dropdownPanel.gameObject.SetActive(true);
 
-        // IMPORTANT: tell dropdown which NPC is selected
-        int npcId = rows[rowIndex].BoundNpcId;   // requires BoundNpcId in NPCUILink
-        dropdownUI?.ShowForNpc(npcId);
+        if (dropdownUI && dropdownUI.questManager && rowIndex < dropdownUI.questManager.LegacyOrders.Count)
+            dropdownUI.ShowForOrder(dropdownUI.questManager.LegacyOrders[rowIndex].OrderId);
 
         //Debug.Log($"[NPC CLICK] rowIndex={rowIndex} | rowName={rows[rowIndex]?.name} | dropSibling={dropdownPanel.GetSiblingIndex()}");
 

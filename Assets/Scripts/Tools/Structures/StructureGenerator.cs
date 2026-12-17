@@ -79,6 +79,12 @@ namespace GraviSling.Structures
         public string bakeFolder = "Assets/Prefabs/CustomStructures";
         [Tooltip("Prefab name. Empty = <object name>_s<seed>. Baking again with the same name overwrites it in place.")]
         public string bakeName = "";
+        [Tooltip("Bake: merge touching box colliders into bigger boxes. Same collision shape, far fewer colliders.")]
+        public bool bakeMergeColliders = true;
+        [Tooltip("Bake: colliders may also merge when their edges are within this many meters of each other (broken stumps of slightly different heights). The merged box can stick out this far past the visible geometry. 0 = exact.")]
+        [Range(0f, 1f)] public float bakeColliderTolerance = 0.5f;
+        [Tooltip("Bake: drop faces hidden inside the structure and merge flat surfaces into large quads. Same look, far fewer vertices.")]
+        public bool bakeOptimizeMeshes = true;
 
         [NonSerialized] public string lastStats = "";
 
@@ -95,6 +101,9 @@ namespace GraviSling.Structures
         byte[] cause;   // why a cell was destroyed: 1 = collapse/erosion, 2 = damage volume
         const byte CauseCollapse = 1, CauseVolume = 2;
         readonly List<Mesh> generatedMeshes = new List<Mesh>();
+        // Every graybox box of the last Generate(), per chunk, in generator-local space. Used by Bake To Prefab.
+        [NonSerialized] List<BoxSpec>[] bakeBoxes;
+        [NonSerialized] string[] bakeChunkNames;
         static Material[] s_defaultMats;
 
         static readonly Vector3Int[] HorizDirs =
@@ -175,6 +184,25 @@ namespace GraviSling.Structures
         // Public API
         // =====================================================================
 
+        /// <summary>True when the boxes of the current output are in memory (false after a domain reload until regenerated).</summary>
+        public bool HasBakeBoxes { get { return bakeBoxes != null && FindGeneratedRoot() != null; } }
+
+        /// <summary>Boxes of one generated chunk (by chunk object name), for bake-time optimization.</summary>
+        public bool TryGetBakeBoxes(string chunkName, out List<BoxSpec> boxes)
+        {
+            boxes = null;
+            if (bakeBoxes == null) return false;
+            for (int i = 0; i < bakeBoxes.Length; i++)
+                if (bakeBoxes[i] != null && bakeChunkNames[i] == chunkName) { boxes = bakeBoxes[i]; return true; }
+            return false;
+        }
+
+        /// <summary>All chunks' boxes (entries can be null).</summary>
+        public List<BoxSpec>[] AllBakeBoxes { get { return bakeBoxes; } }
+
+        /// <summary>Material used for a StructureMat slot (assigned or built-in placeholder).</summary>
+        public Material MaterialForSlot(int slot) { return GetMaterial(slot); }
+
         public Transform FindGeneratedRoot()
         {
             for (int i = 0; i < transform.childCount; i++)
@@ -188,6 +216,8 @@ namespace GraviSling.Structures
         public void Clear()
         {
             ReleaseMeshes();
+            bakeBoxes = null;
+            bakeChunkNames = null;
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 Transform c = transform.GetChild(i);
@@ -896,6 +926,8 @@ namespace GraviSling.Structures
             var colliderGOs = new GameObject[chunkCount];
             Transform prefabRoot = null;
             var boxes = new List<BoxSpec>(64);
+            bakeBoxes = new List<BoxSpec>[chunkCount];
+            bakeChunkNames = new string[chunkCount];
 
             for (int i = 0; i < placements.Count; i++)
             {
@@ -936,6 +968,8 @@ namespace GraviSling.Structures
                     chunkGOs[ci] = new GameObject(ci == chunkCount - 1 ? "Debris" : "Chunk_" + ci.ToString("00"));
                     chunkGOs[ci].hideFlags = flags;
                     chunkGOs[ci].transform.SetParent(root.transform, false);
+                    bakeBoxes[ci] = new List<BoxSpec>(1024);
+                    bakeChunkNames[ci] = chunkGOs[ci].name;
                     colliderGOs[ci] = new GameObject("Colliders");
                     colliderGOs[ci].hideFlags = flags;
                     colliderGOs[ci].transform.SetParent(chunkGOs[ci].transform, false);
@@ -949,6 +983,7 @@ namespace GraviSling.Structures
                     Vector3 c = p.position + p.rotation * box.center;
                     Quaternion r = p.rotation * box.rotation;
                     builders[ci].AddBox(c, box.size, r, box.mat);
+                    bakeBoxes[ci].Add(new BoxSpec(c, box.size, r, box.mat, box.collide));
                     if (box.collide)
                     {
                         AddCollider(colliderGOs[ci], c, box.size, r, flags);

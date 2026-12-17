@@ -7,6 +7,11 @@ public class POIProxyManager : MonoBehaviour
     [Serializable]
     public class POIPrefabEntry
     {
+        // Kept first on purpose: Unity labels list elements with the first string field,
+        // so the inspector shows this name instead of "Element X".
+        [Tooltip("Shown on the map, and used as this entry's label in the inspector list.")]
+        public string displayName;
+
         public POIType type = POIType.Anomaly;
         public GameObject prefab;
 
@@ -22,7 +27,6 @@ public class POIProxyManager : MonoBehaviour
         public Vector3 localScaleMultiplier = Vector3.one;
 
         [Header("Map Identity")]
-        public string displayName;
         public Sprite mapIcon;
     }
 

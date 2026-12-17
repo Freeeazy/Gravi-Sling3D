@@ -409,27 +409,75 @@ public class PackageDurabilityManager : MonoBehaviour
         RefreshAverageDurabilityText();
     }
 
+    // -1 when no deliveries have been recorded yet.
+    public float AverageDeliveryDurability
+    {
+        get
+        {
+            if (_recentDeliveryDurabilities.Count == 0)
+                return -1f;
+
+            float total = 0f;
+
+            for (int i = 0; i < _recentDeliveryDurabilities.Count; i++)
+            {
+                total += _recentDeliveryDurabilities[i];
+            }
+
+            return total / _recentDeliveryDurabilities.Count;
+        }
+    }
+
+    // Same text the HUD shows, for save panels etc.
+    public string AverageDeliveryDurabilityText
+    {
+        get
+        {
+            float average = AverageDeliveryDurability;
+            return average < 0f ? "--%" : FormatAveragePercent(average);
+        }
+    }
+
+    // Copies the rolling delivery history into a save list (oldest first).
+    public void CaptureSavedDeliveryDurabilities(List<float> target)
+    {
+        if (target == null)
+            return;
+
+        target.Clear();
+        target.AddRange(_recentDeliveryDurabilities);
+    }
+
+    // Replaces the rolling delivery history from a save and refreshes the HUD text.
+    public void RestoreSavedDeliveryDurabilities(List<float> saved)
+    {
+        _recentDeliveryDurabilities.Clear();
+
+        if (saved != null)
+        {
+            // Keep only the newest entries if the cap was lowered since saving.
+            int start = Mathf.Max(0, saved.Count - Mathf.Max(1, maxStoredDeliveries));
+
+            for (int i = start; i < saved.Count; i++)
+            {
+                float value = saved[i];
+
+                if (float.IsNaN(value) || float.IsInfinity(value))
+                    continue;
+
+                _recentDeliveryDurabilities.Add(Mathf.Clamp(value, 0f, 100f));
+            }
+        }
+
+        RefreshAverageDurabilityText();
+    }
+
     private void RefreshAverageDurabilityText()
     {
         if (averageDurabilityText == null)
             return;
 
-        if (_recentDeliveryDurabilities.Count == 0)
-        {
-            averageDurabilityText.text = "--%";
-            return;
-        }
-
-        float total = 0f;
-
-        for (int i = 0; i < _recentDeliveryDurabilities.Count; i++)
-        {
-            total += _recentDeliveryDurabilities[i];
-        }
-
-        float average = total / _recentDeliveryDurabilities.Count;
-
-        averageDurabilityText.text = FormatAveragePercent(average);
+        averageDurabilityText.text = AverageDeliveryDurabilityText;
     }
 
     private string FormatAveragePercent(float value)

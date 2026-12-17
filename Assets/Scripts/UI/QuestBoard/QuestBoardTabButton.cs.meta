@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: ab8b6e5a68b4408aaff4453a493fbd55
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - highlightedFill: {fileID: 2100000, guid: 64320ccd9ca5a9d4cb82e85cc7766b9e, type: 2}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData:
+  assetBundleName:
+  assetBundleVariant:

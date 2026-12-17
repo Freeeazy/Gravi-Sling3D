@@ -20,6 +20,7 @@ public class StationProxy : MonoBehaviour
     public Renderer bubbleRenderer;
     public Material CurrentBubbleMaterial { get; private set; }
     public Color CurrentBubbleLightColor { get; private set; }
+    public NPCFaction CurrentFaction { get; private set; }
 
     [Tooltip("Bubble materials that visually match the station material sets by index.")]
     public Material[] bubbleMaterials;
@@ -112,7 +113,7 @@ public class StationProxy : MonoBehaviour
             preGravity.planet = slingshot; // your PreGravityPullZone expects this
         }
 
-        ApplyRandomBubbleAndStationLights();
+        ApplyRandomBubbleAndStationLights(data);
     }
     public void AssignAtCurrentPose(Vector3Int coord, StationFieldData data)
     {
@@ -131,29 +132,78 @@ public class StationProxy : MonoBehaviour
     {
         ApplyRandomBubbleAndStationLights();
     }
-    private void ApplyRandomBubbleAndStationLights()
+    private NPCFaction GetFactionFromBubbleMaterial(Material bubbleMat)
+    {
+        if (!bubbleMat)
+            return NPCFaction.None;
+
+        const string prefix = "OuterSphere-";
+
+        string materialName = bubbleMat.name;
+
+        if (!materialName.StartsWith(prefix))
+            return NPCFaction.None;
+
+        string factionName = materialName.Substring(prefix.Length).Trim();
+
+        if (System.Enum.TryParse<NPCFaction>(
+            factionName, true, out NPCFaction faction)
+            && System.Enum.IsDefined(typeof(NPCFaction), faction))
+        {
+            return faction;
+        }
+
+        Debug.LogWarning(
+            $"[StationProxy] Unknown faction material: {materialName}",
+            this
+        );
+
+        return NPCFaction.None;
+    }
+    private void ApplyRandomBubbleAndStationLights(StationFieldData data = null)
     {
         Material chosenBubbleMaterial = null;
 
-        // Pick bubble material
-        if (bubbleRenderer && bubbleMaterials != null && bubbleMaterials.Length > 0)
+        // Reset previous assignment for pooled stations.
+        CurrentBubbleMaterial = null;
+        CurrentFaction = NPCFaction.None;
+
+        // Pick bubble material.
+        if (bubbleMaterials != null && bubbleMaterials.Length > 0)
         {
-            int idx = Random.Range(0, bubbleMaterials.Length);
+            int idx;
+
+            if (data && data.useFixedSeed)
+            {
+                // Consistent faction for this station across visits.
+                var rng = new System.Random(data.seed ^ 0x5F3759DF);
+                idx = rng.Next(0, bubbleMaterials.Length);
+            }
+            else
+            {
+                // Preserve randomization for tutorial stations.
+                idx = Random.Range(0, bubbleMaterials.Length);
+            }
+
             chosenBubbleMaterial = bubbleMaterials[idx];
 
             CurrentBubbleMaterial = chosenBubbleMaterial;
 
-            bubbleRenderer.sharedMaterial = chosenBubbleMaterial;
+            // Assign station faction from the selected material.
+            CurrentFaction = GetFactionFromBubbleMaterial(chosenBubbleMaterial);
         }
 
-        // Make station mesh use one shared light material where applicable
+        if (bubbleRenderer)
+            bubbleRenderer.sharedMaterial = chosenBubbleMaterial;
+
+        // Make station mesh use one shared light material where applicable.
         ApplySharedLightMaterialToStationSlots();
 
-        // Pull color from bubble BorderColor, or generate fallback
+        // Pull color from bubble BorderColor, or generate fallback.
         Color lightColor = GetLightColorFromBubble(chosenBubbleMaterial);
         CurrentBubbleLightColor = lightColor;
 
-        // Apply per-station color without creating material instances
+        // Apply per-station color without creating material instances.
         ApplyStationLightColor(lightColor);
     }
     private void ApplySharedLightMaterialToStationSlots()

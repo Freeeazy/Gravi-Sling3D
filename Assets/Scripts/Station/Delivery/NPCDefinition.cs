@@ -56,40 +56,56 @@ public class NPCDefinition : ScriptableObject
     }
 
     // One roll over every category weight plus every favorite's bonus weight.
-    // Landing on a category picks a random item inside it; landing on a favorite returns that item.
+    // Category weight is split evenly across its items. A favorite adds a direct bonus.
     // Example: Food 7, Drink 3, Coffee Cup bonus 2 -> Coffee Cup 2/12 directly, plus its normal chance via Drink.
     // With no usable preferences, rolls from the fallback library (e.g. the master library).
-    public ItemDefinition RollItem(System.Random rng, DeliveryItemLibrary fallback = null)
+    public ItemDefinition RollItem(System.Random rng, DeliveryItemLibrary fallback = null,
+        ICollection<ItemDefinition> excluded = null)
     {
-        float total = 0f;
+        // Keep each item's share of its category weight. An exclusion applies to
+        // every way the same asset can be drawn, including favorite bonuses.
+        double total = 0;
         foreach (var entry in preferredCategories)
-            if (IsUsable(entry)) total += entry.weight;
+        {
+            if (!IsUsable(entry)) continue;
+            int eligible = 0;
+            foreach (var item in entry.category.items)
+                if (Available(item)) eligible++;
+            total += (double)entry.weight * eligible / entry.category.Count;
+        }
         foreach (var fav in favoriteItems)
-            if (IsUsable(fav)) total += fav.bonusWeight;
+            if (fav.bonusWeight > 0f && Available(fav.item)) total += fav.bonusWeight;
 
-        if (total <= 0f)
-            return fallback != null ? fallback.GetRandom(rng) : null;
+        if (total <= 0)
+            return fallback != null && excluded == null ? fallback.GetRandom(rng) : null;
 
-        float roll = (float)rng.NextDouble() * total;
+        double roll = rng.NextDouble() * total;
+        ItemDefinition last = null;
 
         foreach (var fav in favoriteItems)
         {
-            if (!IsUsable(fav)) continue;
+            if (fav.bonusWeight <= 0f || !Available(fav.item)) continue;
+            last = fav.item;
             if (roll < fav.bonusWeight) return fav.item;
             roll -= fav.bonusWeight;
         }
 
-        CategoryDefinition last = null;
         foreach (var entry in preferredCategories)
         {
             if (!IsUsable(entry)) continue;
-            last = entry.category;
-            if (roll < entry.weight) return entry.category.GetRandom(rng);
-            roll -= entry.weight;
+            double weight = (double)entry.weight / entry.category.Count;
+            foreach (var item in entry.category.items)
+            {
+                if (!Available(item)) continue;
+                last = item;
+                if (roll < weight) return item;
+                roll -= weight;
+            }
         }
 
-        // Float rounding can leave roll a hair above the last bucket.
-        return last != null ? last.GetRandom(rng) : null;
+        return last;
+
+        bool Available(ItemDefinition item) => item && (excluded == null || !excluded.Contains(item));
     }
 
     // Category only (e.g. to theme a contract card), ignoring favorites.
@@ -122,7 +138,4 @@ public class NPCDefinition : ScriptableObject
 
     private static bool IsUsable(WeightedCategory entry)
         => entry.category != null && entry.weight > 0f && entry.category.Count > 0;
-
-    private static bool IsUsable(FavoriteItem fav)
-        => fav.item != null && fav.bonusWeight > 0f;
 }

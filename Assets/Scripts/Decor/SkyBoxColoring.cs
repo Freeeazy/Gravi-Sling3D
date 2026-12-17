@@ -147,6 +147,11 @@ public class SkyBoxColoring : MonoBehaviour
     private static readonly int ShipRimColorID = Shader.PropertyToID("_RimColor");
 
     private Material _runtimeSkyboxMaterial;
+
+    // Last color pushed to the trail module. Writing a ParticleSystem module property forces the main thread
+    // to wait for that system's in-flight render jobs, so we only write when the color visibly changes.
+    private Color _lastTrailColor = new Color(-1f, -1f, -1f, -1f);
+    private const float TrailColorEpsilon = 1f / 255f;
     private Material[] _runtimeAsteroidMaterials;
     private Color[] _originalAsteroidBaseColors;
     private Color[] _originalAsteroidRimColors;
@@ -584,6 +589,12 @@ public class SkyBoxColoring : MonoBehaviour
 
         Color trailColor = MakeTrailTintFromNebula(neb1Mid);
 
+        if (Mathf.Abs(trailColor.r - _lastTrailColor.r) < TrailColorEpsilon &&
+            Mathf.Abs(trailColor.g - _lastTrailColor.g) < TrailColorEpsilon &&
+            Mathf.Abs(trailColor.b - _lastTrailColor.b) < TrailColorEpsilon)
+            return;
+
+        _lastTrailColor = trailColor;
         var trails = trailParticleSystem.trails;
         trails.colorOverTrail = new ParticleSystem.MinMaxGradient(trailColor);
     }

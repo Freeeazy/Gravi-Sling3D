@@ -14,10 +14,10 @@ public class PackageImpactHazard : MonoBehaviour
 
     [Header("Impact Strength")]
     [Tooltip("Minimum speed into the surface (units/second) needed to damage cargo or consume a shield charge.")]
-    [SerializeField, Min(0.01f)] private float minimumImpactSpeed = 14f;
+    [SerializeField, Min(0.01f)] private float minimumImpactSpeed = 50f;
 
     [Tooltip("Speed into the surface that applies the durability manager's heavy damage.")]
-    [SerializeField, Min(0.01f)] private float heavyImpactSpeed = 100f;
+    [SerializeField, Min(0.01f)] private float heavyImpactSpeed = 1000f;
 
     [Tooltip("Seconds between accepted hits, shared by every collider on this structure. Shield-blocked hits also start this cooldown.")]
     [SerializeField, Min(0f)] private float impactCooldown = 0.3f;

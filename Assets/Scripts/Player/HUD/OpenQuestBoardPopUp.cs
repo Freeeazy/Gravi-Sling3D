@@ -35,7 +35,8 @@ public class OpenQuestBoardPopUp : MonoBehaviour
         if (questBoardUI)
             questBoardUI.SetActive(false);
 
-        ToggleCanvasGroup(WIPChatPanel, false);
+        if (WIPChatPanel)
+            ToggleCanvasGroup(WIPChatPanel, false);
     }
 
     public void ToggleQuestBoard()

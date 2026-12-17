@@ -15,6 +15,7 @@ public class OpenQuestBoard : MonoBehaviour
 
     [Header("UI hooks")]
     public NPCDropdownMover dropdownMover;
+    private UIBackgroundBlur[] popupOverlays;
 
     [Header("Optional Panels To Close")]
     [SerializeField] private CanvasGroup shopPanelToClose;
@@ -69,6 +70,13 @@ public class OpenQuestBoard : MonoBehaviour
     protected virtual void Awake()
     {
         targetX = closedXAngle;
+
+        if (questBoardRoot)
+        {
+            // Include popups saved inactive so they also close after a button opens them.
+            popupOverlays = questBoardRoot.GetComponentsInChildren<UIBackgroundBlur>(true);
+            HidePopupOverlays();
+        }
 
         if (UsesRotationAnimation && questBoardRoot)
         {
@@ -180,6 +188,7 @@ public class OpenQuestBoard : MonoBehaviour
         dropdownMover?.ResetDropdown();
 
         SetDisabledObjects(false);
+        HidePopupOverlays();
 
     if (shopPanelToClose != null)
     {
@@ -190,6 +199,17 @@ public class OpenQuestBoard : MonoBehaviour
     
     if (combinePanelToClose != null)
         combinePanelToClose.CloseImmediately();
+    }
+
+    private void HidePopupOverlays()
+    {
+        // Closing rotates the board, so its children won't receive OnDisable automatically.
+        if (popupOverlays == null) return;
+        foreach (var popup in popupOverlays)
+        {
+            if (popup && popup.transform != questBoardRoot && popup.gameObject.activeSelf)
+                popup.Hide();
+        }
     }
 
     private void AcquireCursor()

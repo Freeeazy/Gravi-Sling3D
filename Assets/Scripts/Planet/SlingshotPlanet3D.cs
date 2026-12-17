@@ -164,7 +164,15 @@ public class SlingshotPlanet3D : MonoBehaviour
         if (StationNameManager.Instance)
             StationNameManager.Instance.SetCurrentStationByWorldPos(transform.position);
 
-        NPCManager.Instance?.SetCurrentStationByWorldPos(transform.position);
+        // Retrieve the faction of the station we're orbiting.
+        StationProxy stationProxy = GetComponent<StationProxy>();
+
+        NPCFaction stationFaction = stationProxy
+            ? stationProxy.CurrentFaction
+            : NPCFaction.None;
+
+        // Populate station NPCs and faction UI.
+        NPCManager.Instance?.SetCurrentStationByWorldPos(transform.position, stationFaction);
 
         if (PlayerThrustManager.Instance)
             PlayerThrustManager.Instance.SetOrbiting(0.5f);

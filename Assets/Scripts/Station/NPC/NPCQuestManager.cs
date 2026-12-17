@@ -191,7 +191,7 @@ public class NPCQuestManager : MonoBehaviour
         [Tooltip("Weighted difficulties offered at this rank. If empty, the min/max range is used evenly.")]
         public WeightedDifficulty[] difficultyWeights;
 
-        [Tooltip("Multiplier applied after the difficulty and distance credit reward are calculated.")]
+        [Tooltip("Multiplier applied to the combined item, difficulty and distance credits.")]
         public float creditMultiplier;
 
         [Tooltip("Flat credit bonus added for every quest offered at this rank.")]
@@ -227,6 +227,7 @@ public class NPCQuestManager : MonoBehaviour
     [Serializable]
     public struct QuestOffer
     {
+        public int orderId;
         public int npcId;
         public Vector3Int fromCoord;
         public Vector3 fromWorldPos;
@@ -235,6 +236,7 @@ public class NPCQuestManager : MonoBehaviour
         public Vector3 toWorldPos;
 
         public float distance; // from station -> target (world distance)
+        public int itemBasePay; // Fixed when offered. Legacy orders have no item pay.
         public int difficulty;
         public int reputationRankIndex;
         public DeliveryType deliveryType;
@@ -259,11 +261,14 @@ public class NPCQuestManager : MonoBehaviour
     [Serializable]
     public struct ActiveQuest
     {
-        public int questId;        // can just be npcId for now
+        public int questId;
+        public int orderId;
+        public Vector3Int fromCoord;
         public int npcId;
         public Vector3Int toCoord;
         public Vector3 toWorldPos;
         public float distanceAtAccept;
+        public int itemBasePay;
         public int difficulty;
         public int reputationRankIndex;
         public DeliveryType deliveryType;
@@ -287,12 +292,15 @@ public class NPCQuestManager : MonoBehaviour
     public ActiveQuest ClosestQuest { get; private set; }
     public Vector3Int ClosestQuestCoord => ClosestQuest.toCoord;
 
-    // Offered quest per NPC at the *current station context*
-    private readonly Dictionary<int, QuestOffer> _offersByNpc = new();
-    private readonly Dictionary<int, NPCData> _currentNpcDataById = new();
+    private readonly Dictionary<int, QuestOffer> _offersByOrder = new();
+    private readonly List<StationOrder> _legacyOrders = new();
+    public IReadOnlyList<StationOrder> LegacyOrders => _legacyOrders;
+    private IReadOnlyList<StationOrder> _stationOrders = Array.Empty<StationOrder>();
+    public event Action StationOrdersChanged;
 
     // Accepted quests
     private readonly List<ActiveQuest> _active = new();
+    private int _nextQuestId = 1;
 
     // Cached station list (active stations)
     private readonly List<StationPosManager.StationWorldInfo> _tmpStations = new(256);
@@ -310,8 +318,8 @@ public class NPCQuestManager : MonoBehaviour
         RefreshCargoHoldCount();
     }
 
-    /// Call this when opening quest board / arriving at a station.
-    public void RefreshOffersForStation(Vector3 stationWorldPos, List<NPCData> stationNpcs = null)
+    public void RefreshOffersForStation(Vector3 stationWorldPos, List<NPCData> stationNpcs = null,
+        IReadOnlyList<StationOrder> orders = null)
     {
         if (!posManager) return;
 
@@ -320,19 +328,27 @@ public class NPCQuestManager : MonoBehaviour
         _currentOfferRankIndex = GetCurrentReputationRankIndex();
         _hasStationContext = true;
 
-        _currentNpcDataById.Clear();
-
+        _legacyOrders.Clear();
         if (stationNpcs != null)
         {
-            for (int i = 0; i < stationNpcs.Count; i++)
-                _currentNpcDataById[stationNpcs[i].npcId] = stationNpcs[i];
+            foreach (var npc in stationNpcs)
+                _legacyOrders.Add(new StationOrder(npc));
         }
-
-        // Just clear offers; they'll be regenerated lazily when asked
-        _offersByNpc.Clear();
+        _stationOrders = orders ?? _legacyOrders;
+        _offersByOrder.Clear();
+        StationOrdersChanged?.Invoke();
     }
 
-    public bool TryGetOffer(int npcId, out QuestOffer offer)
+    public void ClearStationOffers()
+    {
+        _hasStationContext = false;
+        _legacyOrders.Clear();
+        _stationOrders = Array.Empty<StationOrder>();
+        _offersByOrder.Clear();
+        StationOrdersChanged?.Invoke();
+    }
+
+    public bool TryGetOffer(int orderId, out QuestOffer offer)
     {
         offer = default;
 
@@ -353,21 +369,23 @@ public class NPCQuestManager : MonoBehaviour
         if (currentRank != _currentOfferRankIndex)
         {
             _currentOfferRankIndex = currentRank;
-            _offersByNpc.Clear();
+            _offersByOrder.Clear();
         }
 
-        if (_offersByNpc.TryGetValue(npcId, out offer) && offer.valid)
-            return true;
+        if (_offersByOrder.TryGetValue(orderId, out offer))
+            return offer.valid;
 
-        offer = GenerateOfferForNpc(npcId);
-        _offersByNpc[npcId] = offer;
-
-        if (!offer.valid)
-            Debug.LogWarning($"[NPCQuestManager] GenerateOfferForNpc returned INVALID for npcId={npcId} (from={_currentStationCoord}).");
-
-        return offer.valid;
+        var source = StationOrder.IsLegacy(orderId) ? _legacyOrders : _stationOrders;
+        foreach (var order in source)
+        {
+            if (order.OrderId != orderId) continue;
+            offer = GenerateOfferForOrder(order);
+            _offersByOrder[orderId] = offer;
+            return offer.valid;
+        }
+        return false;
     }
-    public void GetCurrentAvailableOffers(List<QuestOffer> results)
+    public void GetCurrentAvailableOffers(List<QuestOffer> results, bool legacy = false)
     {
         if (results == null)
             return;
@@ -377,15 +395,12 @@ public class NPCQuestManager : MonoBehaviour
         if (!_hasStationContext)
             return;
 
-        foreach (var pair in _currentNpcDataById)
+        foreach (var order in legacy ? _legacyOrders : _stationOrders)
         {
-            int npcId = pair.Key;
-
-            // Don't show quests we've already accepted.
-            if (HasActiveQuestFromNpc(npcId))
+            if (HasActiveOrder(order.OrderId))
                 continue;
 
-            if (TryGetOffer(npcId, out QuestOffer offer) && offer.valid)
+            if (TryGetOffer(order.OrderId, out QuestOffer offer))
                 results.Add(offer);
         }
     }
@@ -397,6 +412,7 @@ public class NPCQuestManager : MonoBehaviour
         ActiveQuest previewQuest = new ActiveQuest
         {
             distanceAtAccept = offer.distance,
+            itemBasePay = offer.itemBasePay,
             difficulty = offer.difficulty,
             reputationRankIndex = offer.reputationRankIndex,
             deliveryType = offer.deliveryType,
@@ -415,6 +431,7 @@ public class NPCQuestManager : MonoBehaviour
         ActiveQuest previewQuest = new ActiveQuest
         {
             distanceAtAccept = offer.distance,
+            itemBasePay = offer.itemBasePay,
             difficulty = offer.difficulty,
             reputationRankIndex = offer.reputationRankIndex,
             deliveryType = offer.deliveryType,
@@ -483,36 +500,29 @@ public class NPCQuestManager : MonoBehaviour
 
         return CalculateExpectedDeliveryTimeSeconds(previewQuest);
     }
-    public bool AcceptQuest(int npcId)
+    public bool AcceptQuest(int orderId) => AcceptQuest(orderId, out _);
+
+    public bool AcceptQuest(int orderId, out int questId)
     {
-        if (_active.Count >= maxAcceptedQuests)
+        questId = -1;
+        if (_active.Count >= maxAcceptedQuests || HasActiveOrder(orderId))
             return false;
 
-        if (!TryGetOffer(npcId, out var offer))
+        if (!TryGetOffer(orderId, out var offer))
             return false;
 
-        // prevent duplicates to same station for now (optional)
-        //for (int i = 0; i < _active.Count; i++)
-        //    if (_active[i].toCoord == offer.toCoord)
-        //        return false;
-
-        // 1 quest per NPC gate
-        for (int i = 0; i < _active.Count; i++)
-        {
-            if (_active[i].npcId == npcId)
-            {
-                Debug.LogWarning($"[NPCQuestManager] Duplicate quest from same NPC blocked. npcId={npcId}");
-                return false;
-            }
-        }
-
+        // Packages and timers need a unique runtime ID for each acceptance.
+        questId = _nextQuestId++;
         var q = new ActiveQuest
         {
-            questId = npcId, // simple for now
-            npcId = npcId,
+            questId = questId,
+            orderId = offer.orderId,
+            fromCoord = offer.fromCoord,
+            npcId = offer.npcId,
             toCoord = offer.toCoord,
             toWorldPos = offer.toWorldPos,
             distanceAtAccept = offer.distance,
+            itemBasePay = offer.itemBasePay,
             difficulty = offer.difficulty,
             reputationRankIndex = offer.reputationRankIndex,
             deliveryType = offer.deliveryType,
@@ -636,11 +646,12 @@ public class NPCQuestManager : MonoBehaviour
         }
     }
 
-    private QuestOffer GenerateOfferForNpc(int npcId)
+    private QuestOffer GenerateOfferForOrder(StationOrder order)
     {
         var offer = new QuestOffer
         {
-            npcId = npcId,
+            orderId = order.OrderId,
+            npcId = order.Client.npcId,
             fromCoord = _currentStationCoord,
             fromWorldPos = _currentStationWorldPos,
             valid = false,
@@ -654,8 +665,9 @@ public class NPCQuestManager : MonoBehaviour
 
         if (!_hasStationContext || !posManager) return offer;
 
-        // Deterministic per NPC + station
-        int seed = unchecked(globalSeed * 73856093 ^ npcId * 19349663 ^ _currentStationCoord.GetHashCode());
+        // Preserve procedural quest rolls and give each authored order its own seed.
+        int rollId = order.NPC ? order.OrderId : order.Client.npcId;
+        int seed = unchecked(globalSeed * 73856093 ^ rollId * 19349663 ^ _currentStationCoord.GetHashCode());
         var rng = new System.Random(seed);
 
         // Pick difficulty (random for now, deterministic due to seed)
@@ -811,8 +823,19 @@ public class NPCQuestManager : MonoBehaviour
 
         offer.destinationName = BuildDestinationName(chosenCoord);
 
-        NPCData npcData = GetNpcDataForOffer(npcId);
-        QuestFlavor flavor = QuestFlavorUtil.Generate(npcData, offer, offer.destinationName, seed);
+        if (order.NPC && order.Item)
+        {
+            // The card has already rolled its item. Don't let legacy flavor replace it.
+            offer.sourceFaction = order.NPC.faction;
+            offer.itemBasePay = order.Item.BasePay;
+            offer.questTitle = offer.deliveryItemName = order.Item.DisplayName;
+            offer.shortDescription = offer.fullDescription =
+                $"Deliver {offer.deliveryItemName} to {offer.destinationName}.";
+            offer.valid = true;
+            return offer;
+        }
+
+        QuestFlavor flavor = QuestFlavorUtil.Generate(order.Client, offer, offer.destinationName, seed);
 
         offer.questTitle = flavor.questTitle;
         offer.shortDescription = flavor.shortDescription;
@@ -830,11 +853,11 @@ public class NPCQuestManager : MonoBehaviour
         offer.valid = true;
         return offer;
     }
-    public bool HasActiveQuestFromNpc(int npcId)
+    public bool HasActiveOrder(int orderId)
     {
         for (int i = 0; i < _active.Count; i++)
         {
-            if (_active[i].npcId == npcId)
+            if (_active[i].orderId == orderId && _active[i].fromCoord == _currentStationCoord)
                 return true;
         }
 
@@ -1180,7 +1203,7 @@ public class NPCQuestManager : MonoBehaviour
             : baseCreditReward + (quest.difficulty * rewardPerDifficulty);
 
         float distanceBonus = quest.distanceAtAccept * distanceRate;
-        float rawCredits = difficultyCredits + distanceBonus;
+        float rawCredits = quest.itemBasePay + difficultyCredits + distanceBonus;
 
         float rankAdjustedCredits = (rawCredits * rankConfig.creditMultiplier) + rankConfig.creditBonus;
         return rankAdjustedCredits * ResolveDeliveryRewardMultiplier(quest.deliveryRewardMultiplier);
@@ -1218,14 +1241,6 @@ public class NPCQuestManager : MonoBehaviour
             distanceCreditRate = distanceCreditRate
         };
     }
-    private NPCData GetNpcDataForOffer(int npcId)
-    {
-        if (_currentNpcDataById.TryGetValue(npcId, out NPCData npc))
-            return npc;
-
-        return new NPCData(npcId, "Client");
-    }
-
     private string BuildDestinationName(Vector3Int coord)
     {
         int nameSeed = posManager != null ? posManager.globalSeed : globalSeed;

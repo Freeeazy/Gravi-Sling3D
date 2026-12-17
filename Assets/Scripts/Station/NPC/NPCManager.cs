@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 
 public class NPCManager : MonoBehaviour
@@ -7,95 +6,194 @@ public class NPCManager : MonoBehaviour
     public static NPCManager Instance;
 
     [Header("References")]
-    public StationPosManager posManager;     // provides WorldToChunkCoord + globalSeed
+    public StationPosManager posManager;
     public NPCQuestManager questManager;
-
-    [Header("UI")]
-    public TMP_Text populationCountText;
-
-    [Header("UI Pool (size 10)")]
-    [Tooltip("Assign 10 NPCUILink references (rows). We'll enable/disable them.")]
-    public NPCUILink[] npcRows = new NPCUILink[10];
+    public NPCLibrary npcLibrary;
 
     [Header("Population Settings")]
-    public int minPopulation = 2;
-    public int maxPopulation = 8;
+    [Min(0)] public int minPopulation = 6;
+    [Min(0)] public int maxPopulation = 12;
+    [Tooltip("Chance to pick a local NPC while both locals and visitors are available.")]
+    [Range(0, 100)] public int localFactionPercent = 60;
 
-    // Cache per station coord so we don't regen every time UI opens/refreshes
-    private readonly Dictionary<Vector3Int, List<NPCData>> cache = new Dictionary<Vector3Int, List<NPCData>>();
+    [Header("Orders per NPC (relative weights)")]
+    [Min(0)] public int singleOrderWeight = 55;
+    [Min(0)] public int doubleOrderWeight = 35;
+    [Min(0)] public int tripleOrderWeight = 10;
+
+    [Header("Delivery Cards")]
+    [Range(1, 18)] public int maxAvailableOrders = 18;
+    public DeliveryCardUI[] deliveryCards = new DeliveryCardUI[18];
+
+    public NPCFaction CurrentStationFaction { get; private set; } = NPCFaction.None;
+    public IReadOnlyList<StationOrder> Orders => orders;
+
+    private readonly List<StationOrder> orders = new();
+    private readonly List<DeliveryCardUI> slots = new();
 
     private void Awake()
     {
         Instance = this;
+        CollectSlots();
+        RefreshCards();
     }
 
-    public void SetCurrentStationByWorldPos(Vector3 stationWorldPos)
+    private void OnDestroy()
     {
-        if (!posManager || npcRows == null || npcRows.Length == 0) return;
+        if (Instance == this) Instance = null;
+    }
 
-        Vector3Int coord = posManager.WorldToChunkCoord(stationWorldPos);
-        List<NPCData> npcs = GetOrCreatePopulation(coord);
-
-        if (populationCountText)
-            populationCountText.text = $"{npcs.Count}";
-
-        int poolCount = npcRows.Length;
-        int showCount = Mathf.Min(poolCount, npcs.Count);
-
-        questManager?.RefreshOffersForStation(stationWorldPos, npcs);
-
-        for (int i = 0; i < poolCount; i++)
+    public void SetCurrentStationByWorldPos(
+        Vector3 stationWorldPos, NPCFaction stationFaction = NPCFaction.None)
+    {
+        if (!posManager)
         {
-            var row = npcRows[i];
-            if (!row) continue;
+            ClearStation();
+            return;
+        }
 
-            bool on = i < showCount;
+        CollectSlots();
+        orders.Clear();
+        CurrentStationFaction = stationFaction;
+        Vector3Int coord = posManager.WorldToChunkCoord(stationWorldPos);
+        int seed = POIRuntimeGenerator.HashSeed(posManager.globalSeed, coord);
+        int limit = Mathf.Min(slots.Count, Mathf.Clamp(maxAvailableOrders, 1, 18));
 
-            row.SetRowActive(on);
+        int min = Mathf.Clamp(minPopulation, 0, 18);
+        int max = Mathf.Clamp(maxPopulation, min, 18);
+        if (npcLibrary && limit > 0)
+            GenerateOrders(coord, seed, limit, min, max);
 
-            if (on)
+        // Keep risk and cargo offers intact for the original board and radial menu.
+        if (questManager)
+            questManager.RefreshOffersForStation(stationWorldPos,
+                NPCUtil.GeneratePopulation(coord, posManager.globalSeed, min, max),
+                orders);
+
+        // Cards read the cached offer for their order ID during binding.
+        RefreshCards();
+    }
+
+    private void GenerateOrders(Vector3Int coord, int seed, int limit, int min, int max)
+    {
+        var rng = new System.Random(seed);
+        int target = Mathf.Min(limit, rng.Next(min, max + 1));
+        var clients = new List<(NPCDefinition npc, List<ItemDefinition> items)>(target);
+
+        foreach (var npc in PickClients(rng))
+        {
+            if (clients.Count >= target) break;
+
+            int count = RollOrderCount(rng);
+            var items = new List<ItemDefinition>(count);
+            for (int i = 0; i < count; i++)
             {
-                row.Bind(npcs[i]);
+                var item = npc.RollItem(rng, excluded: items);
+                if (!item) break;
+                items.Add(item);
+            }
+            if (items.Count > 0) clients.Add((npc, items));
+        }
 
-                if (questManager && questManager.TryGetOffer(row.BoundNpcId, out var offer))
+        // Give each client one slot before filling second and third orders.
+        for (int round = 0; round < 3; round++)
+        {
+            for (int i = 0; i < clients.Count && orders.Count < limit; i++)
+            {
+                var (npc, items) = clients[i];
+                if (round >= items.Count) continue;
+
+                int npcId = NPCUtil.NpcId(coord, posManager.globalSeed, i);
+                int orderId = StationOrder.GetId(seed, i * 3 + round);
+                orders.Add(new StationOrder(orderId, npcId, npc, items[round]));
+            }
+        }
+    }
+
+    private IEnumerable<NPCDefinition> PickClients(System.Random rng)
+    {
+        var groups = new Dictionary<NPCFaction, List<NPCDefinition>>();
+        var visitors = new List<NPCFaction>();
+        var seen = new HashSet<NPCDefinition>();
+
+        foreach (var npc in npcLibrary.NPCs)
+        {
+            if (!npc || !seen.Add(npc) || !npc.HasPreferences) continue;
+
+            if (!groups.TryGetValue(npc.faction, out var group))
+            {
+                group = new List<NPCDefinition>();
+                groups.Add(npc.faction, group);
+                if (npc.faction != CurrentStationFaction || CurrentStationFaction == NPCFaction.None)
+                    visitors.Add(npc.faction);
+            }
+            group.Add(npc);
+        }
+
+        groups.TryGetValue(CurrentStationFaction, out var locals);
+        if (CurrentStationFaction == NPCFaction.None) locals = null;
+
+        while (locals?.Count > 0 || visitors.Count > 0)
+        {
+            // Choose a faction first so larger asset folders don't crowd out smaller ones.
+            bool local = visitors.Count == 0 || (locals?.Count > 0 && rng.Next(100) < localFactionPercent);
+            var faction = local ? CurrentStationFaction : visitors[rng.Next(visitors.Count)];
+            var group = groups[faction];
+            int index = rng.Next(group.Count);
+            var npc = group[index];
+            group.RemoveAt(index);
+            if (group.Count == 0 && !local) visitors.Remove(faction);
+
+            yield return npc;
+        }
+    }
+
+    private int RollOrderCount(System.Random rng)
+    {
+        double one = Mathf.Max(0, singleOrderWeight);
+        double two = Mathf.Max(0, doubleOrderWeight);
+        double total = one + two + Mathf.Max(0, tripleOrderWeight);
+        if (total == 0) return 1;
+
+        double roll = rng.NextDouble() * total;
+        return roll < one ? 1 : roll < one + two ? 2 : 3;
+    }
+
+    private void CollectSlots()
+    {
+        slots.Clear();
+        if (deliveryCards == null) return;
+        foreach (var card in deliveryCards)
+            if (card && !slots.Contains(card)) slots.Add(card);
+    }
+
+    private void RefreshCards()
+    {
+        for (int i = 0; i < slots.Count; i++)
+        {
+            var card = slots[i];
+            if (!card) continue;
+
+            if (i < orders.Count && (!questManager || !questManager.HasActiveOrder(orders[i].OrderId)))
+            {
+                card.Bind(orders[i], questManager);
+                if (!questManager || card.CurrentOffer.valid)
                 {
-                    row.SetDistance(offer.distance);
-                    row.SetDeliveryType(offer.deliveryType);
-                    row.SetQuestPreview(questManager, offer);
-                }
-                else
-                {
-                    row.SetDistance(0f);
-                    row.ClearDeliveryType();
-                    row.ClearQuestPreview();
+                    card.gameObject.SetActive(true);
+                    continue;
                 }
             }
+
+            card.ClearCard();
+            card.gameObject.SetActive(false);
         }
     }
 
     public void ClearStation()
     {
-        if (npcRows == null) return;
-
-        if (populationCountText)
-            populationCountText.text = "0";
-
-        for (int i = 0; i < npcRows.Length; i++)
-        {
-            if (!npcRows[i]) continue;
-            npcRows[i].SetRowActive(false);
-        }
-    }
-
-    private List<NPCData> GetOrCreatePopulation(Vector3Int coord)
-    {
-        if (cache.TryGetValue(coord, out var list) && list != null)
-            return list;
-
-        int seed = posManager ? posManager.globalSeed : 0;
-        list = NPCUtil.GeneratePopulation(coord, seed, minPopulation, maxPopulation);
-
-        cache[coord] = list;
-        return list;
+        CurrentStationFaction = NPCFaction.None;
+        orders.Clear();
+        RefreshCards();
+        if (questManager) questManager.ClearStationOffers();
     }
 }

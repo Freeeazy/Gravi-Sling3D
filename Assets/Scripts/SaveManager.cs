@@ -30,6 +30,15 @@ public class GraviSaveData
     public int deliveriesCompleted;
     public string lastPlayedUtc;
 
+    // Rolling package durability history (0-100, oldest first),
+    // used for the player's average delivery durability.
+    public List<float> recentDeliveryDurabilities = new List<float>();
+
+    // Snapshot of the average and its HUD text. -1 / "--%" means no deliveries yet.
+    // The list above is the source of truth; these are for save menus.
+    public float averageDeliveryDurability = -1f;
+    public string averageDeliveryDurabilityText = "--%";
+
     public int seed;
     public List<Vector3Int> discoveredAsteroidChunks = new List<Vector3Int>();
     public List<Vector3Int> visitedPoiChunks = new List<Vector3Int>();
@@ -73,6 +82,7 @@ public class SaveManager : MonoBehaviour
     private ModuleInventoryManager inventory;
     private FamilyReputationManager reputation;
     private ModuleLoadoutManager loadout;
+    private PackageDurabilityManager durability;
     private float autosaveTimer;
     private int previousRolledSeed;
     private AsteroidStartupLayout.Warmup asteroidWarmup;
@@ -291,6 +301,7 @@ public class SaveManager : MonoBehaviour
         inventory = null;
         reputation = null;
         loadout = null;
+        durability = null;
         autosaveTimer = 0f;
 
         // These are the exact keys used by your existing scripts.
@@ -379,6 +390,7 @@ public class SaveManager : MonoBehaviour
         inventory = null;
         reputation = null;
         loadout = null;
+        durability = null;
 
         if (scene.name != tutorialScene && scene.name != mainScene)
         {
@@ -393,6 +405,7 @@ public class SaveManager : MonoBehaviour
         inventory = ModuleInventoryManager.Instance;
         reputation = FamilyReputationManager.Instance;
         loadout = ModuleLoadoutManager.Instance;
+        durability = PackageDurabilityManager.Instance;
 
         if (inventory != null)
         {
@@ -408,6 +421,15 @@ public class SaveManager : MonoBehaviour
             reputation.RestoreSavedReputation(
                 Current.rankIndex,
                 Current.reputationExp);
+        }
+
+        if (durability != null)
+        {
+            if (Current.recentDeliveryDurabilities == null)
+                Current.recentDeliveryDurabilities = new List<float>();
+
+            durability.RestoreSavedDeliveryDurabilities(
+                Current.recentDeliveryDurabilities);
         }
 
         SaveCurrent();
@@ -471,6 +493,21 @@ public class SaveManager : MonoBehaviour
                 names != null && rank >= 0 && rank < names.Length
                     ? names[rank]
                     : "Unknown";
+        }
+
+        if (durability != null)
+        {
+            if (Current.recentDeliveryDurabilities == null)
+                Current.recentDeliveryDurabilities = new List<float>();
+
+            durability.CaptureSavedDeliveryDurabilities(
+                Current.recentDeliveryDurabilities);
+
+            Current.averageDeliveryDurability =
+                durability.AverageDeliveryDurability;
+
+            Current.averageDeliveryDurabilityText =
+                durability.AverageDeliveryDurabilityText;
         }
     }
 

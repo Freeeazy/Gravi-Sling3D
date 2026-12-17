@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 997cd1da5a2f411d8c2a853b6037fa00, type: 3}
+  m_Name: FactionVisualLibrary
+  m_EditorClassIdentifier:
+  entries:
+  - faction: 1
+    brightMaterial: {fileID: 2100000, guid: a628a9aaf1c820947b21144790175c22, type: 2}
+  - faction: 2
+    brightMaterial: {fileID: 2100000, guid: cdf5ae26b5cb4ae78fbf3bd413506acb, type: 2}
+  - faction: 3
+    brightMaterial: {fileID: 2100000, guid: d2b475ba72d346608a50642c06d9fa94, type: 2}
+  - faction: 4
+    brightMaterial: {fileID: 2100000, guid: e75fa6c6bc9a42acb2482d9420b66f4c, type: 2}
+  - faction: 5
+    brightMaterial: {fileID: 2100000, guid: 73b1477f28714129ab4798457e32b77c, type: 2}
+  - faction: 6
+    brightMaterial: {fileID: 2100000, guid: b42daa1c3e5844e8a491adee95a9bb53, type: 2}
+  - faction: 7
+    brightMaterial: {fileID: 2100000, guid: ab69ea3ec60f4275ba42a79b23d97ed0, type: 2}
+  - faction: 8
+    brightMaterial: {fileID: 2100000, guid: c3aea682c60d48229f5e80b980e93dc6, type: 2}
+  - faction: 9
+    brightMaterial: {fileID: 2100000, guid: ea0defcdd3065584e997f4dfeeef4516, type: 2}
+  - faction: 10
+    brightMaterial: {fileID: 2100000, guid: 6dc8080a99c04b63b27b8646b39056a2, type: 2}

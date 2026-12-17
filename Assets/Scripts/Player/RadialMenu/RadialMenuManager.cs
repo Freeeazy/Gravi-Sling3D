@@ -97,7 +97,7 @@ public class RadialMenuManager : MonoBehaviour
             return;
         }
 
-        questManager.GetCurrentAvailableOffers(availableOffers);
+        questManager.GetCurrentAvailableOffers(availableOffers, legacy: true);
 
         for (int i = 0; i < availableOffers.Count; i++)
         {
@@ -165,7 +165,7 @@ public class RadialMenuManager : MonoBehaviour
             questList[randomIndex];
 
         bool accepted =
-            questManager.AcceptQuest(selectedQuest.npcId);
+            questManager.AcceptQuest(selectedQuest.orderId);
 
         if (accepted)
         {

@@ -376,37 +376,38 @@ public static class NPCProfileUtil
     public static Color GetFactionColor(
         NPCFaction faction)
     {
+        // Match the station bubble hues, lifting dark channels for readable UI text.
         switch (faction)
         {
             case NPCFaction.Merchant:
-                return new Color32(80, 180, 255, 255);
+                return new Color32(80, 255, 255, 255);
 
             case NPCFaction.Elite:
-                return new Color32(255, 220, 140, 255);
+                return new Color32(255, 255, 100, 255);
 
             case NPCFaction.Mechanic:
-                return new Color32(170, 170, 170, 255);
+                return new Color32(80, 176, 255, 255);
 
             case NPCFaction.Scrapper:
-                return new Color32(180, 130, 80, 255);
+                return new Color32(255, 157, 75, 255);
 
             case NPCFaction.Archivist:
-                return new Color32(255, 230, 100, 255);
+                return new Color32(255, 100, 255, 255);
 
             case NPCFaction.Scientist:
-                return new Color32(100, 220, 255, 255);
+                return new Color32(120, 120, 255, 255);
 
             case NPCFaction.Veteran:
-                return new Color32(255, 175, 80, 255);
+                return new Color32(195, 255, 70, 255);
 
             case NPCFaction.Mercenary:
                 return new Color32(255, 90, 90, 255);
 
             case NPCFaction.Friendly:
-                return new Color32(90, 220, 140, 255);
+                return new Color32(90, 255, 90, 255);
 
             case NPCFaction.Shady:
-                return new Color32(190, 80, 255, 255);
+                return new Color32(170, 105, 255, 255);
 
             default:
                 return Color.white;

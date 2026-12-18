@@ -19,7 +19,21 @@ public class PackageDurabilityManager : MonoBehaviour
     {
         public NPCQuestManager.ActiveQuest quest;
         public string deliveryItem;
-        public float integrity;
+        public float baseHP;
+        public float maxHP;
+        public float remainingHP;
+        public float damageMultiplier;
+
+        // Plating is spent first. Only damage to the item affects delivery quality.
+        public float IntegrityPercent => Mathf.Clamp01(remainingHP / baseHP) * 100f;
+
+        public float TakeDamage(float rawHP)
+        {
+            float previous = remainingHP;
+            remainingHP = Mathf.Max(0f, previous - rawHP * damageMultiplier);
+            return previous - remainingHP;
+        }
+
         public float timeRemaining;
         public OpenQuestBoard timerStartBoard;
         public IconContractCardUI card;
@@ -43,20 +57,25 @@ public class PackageDurabilityManager : MonoBehaviour
     };
 
     [Header("Durability")]
+    [Tooltip("Base HP for legacy contracts with no item definition.")]
+    [Min(1f)]
     public float startingIntegrity = 100f;
 
-    [Header("Durability Damage")]
-    [Tooltip("Lowest lossFrac needed before packages take damage.")]
-    public float minSeverityForDamage = 0.05f;
+    [Tooltip("HP lost by Normal cargo at 1.0 unblocked impact, before item fragility.")]
+    [Min(0f)] public float fullImpactDamageHP = 50f;
 
-    [Tooltip("Damage dealt at minimum severity.")]
-    public float lightDamage = 3f;
+    [Header("Impact response before ship shields")]
+    [Tooltip("Lowest impact severity that can consume shields or damage cargo.")]
+    public float minSeverityForDamage = 0.01f;
 
-    [Tooltip("Damage dealt at heavy severity.")]
-    public float heavyDamage = 18f;
+    [Tooltip("Response at minimum severity. 50 represents one shield charge.")]
+    public float lightDamage = 1f;
 
-    [Tooltip("Severity value considered a heavy smash. Usually around 0.35.")]
-    public float heavySeverity = 0.35f;
+    [Tooltip("Response at heavy severity. 50 represents one shield charge.")]
+    public float heavyDamage = 50f;
+
+    [Tooltip("Severity value considered a heavy smash.")]
+    public float heavySeverity = 1f;
 
     [Header("Delivery Timer")]
     [Tooltip("Base time given per delivery in seconds.")]
@@ -168,6 +187,7 @@ public class PackageDurabilityManager : MonoBehaviour
         }
 
         IconContractCardUI card = Instantiate(contractCardPrefab, contractCardParent);
+        card.SetItem(quest.itemDefinition);
 
         if (ContractCardJitterManager.Instance != null)
         {
@@ -178,8 +198,10 @@ public class PackageDurabilityManager : MonoBehaviour
             ? quest.expectedDeliveryTimeSeconds
             : CalculateStartingDeliveryTime(quest);
 
+        var item = quest.itemDefinition;
+        float baseHP = Mathf.Max(1f, item ? item.MaxHP : startingIntegrity);
         float plating = StatManager.Instance != null
-            ? StatManager.Instance.GetPackagePlating()
+            ? Mathf.Max(0f, StatManager.Instance.GetPackagePlating())
             : 0f;
 
         CargoEffectType cargoEffectType = quest.cargoEffectType;
@@ -188,7 +210,10 @@ public class PackageDurabilityManager : MonoBehaviour
         {
             quest = quest,
             deliveryItem = PickDeliveryItemName(quest),
-            integrity = startingIntegrity + plating,
+            baseHP = baseHP,
+            maxHP = baseHP + plating,
+            remainingHP = baseHP + plating,
+            damageMultiplier = item ? item.DamageMultiplier : 1f,
             timeRemaining = startingTime,
             card = card,
             cargoEffectType = cargoEffectType,
@@ -205,7 +230,7 @@ public class PackageDurabilityManager : MonoBehaviour
         if (!_packagesByQuestId.TryGetValue(questId, out var package))
             return;
 
-        RecordCompletedDelivery(package.integrity);
+        RecordCompletedDelivery(package.IntegrityPercent);
 
         if (ContractCardJitterManager.Instance != null && package.card != null)
         {
@@ -225,9 +250,7 @@ public class PackageDurabilityManager : MonoBehaviour
 
         Debug.Log($"[PackageDurabilityManager] Package expired: {package.deliveryItem} for quest {questId}");
 
-        package.integrity = 0f;
-
-        RecordCompletedDelivery(package.integrity);
+        RecordCompletedDelivery(0f);
 
         if (ContractCardJitterManager.Instance != null && package.card != null)
         {
@@ -269,7 +292,7 @@ public class PackageDurabilityManager : MonoBehaviour
         if (!_packagesByQuestId.TryGetValue(questId, out var package))
             return false;
 
-        integrity = Mathf.Clamp(package.integrity, 0f, 100f);
+        integrity = package.IntegrityPercent;
         return true;
     }
 
@@ -315,43 +338,41 @@ public class PackageDurabilityManager : MonoBehaviour
                 return 0f;
         }
     }
-    public float GetImpactDamagePercent(float impactSeverity)
+    public float GetImpactDamage01(float impactSeverity)
     {
         if (impactSeverity < minSeverityForDamage)
             return 0f;
 
         float t = Mathf.InverseLerp(minSeverityForDamage, heavySeverity, impactSeverity);
-        return Mathf.Clamp(Mathf.Lerp(lightDamage, heavyDamage, t) * 2f, 0f, 100f);
+        // Preserve the existing impact curve and shield cost independently of cargo HP tuning.
+        const float responsePerShieldCharge = 50f;
+        return Mathf.Clamp01(Mathf.Lerp(lightDamage, heavyDamage, t) / responsePerShieldCharge);
     }
 
-    public void ApplyImpactDamagePercent(float damage, float impactSeverity)
+    public void ApplyImpactDamage01(float unblockedDamage01)
     {
-        if (_packagesByQuestId.Count == 0 || damage <= 0f)
+        float rawHP = Mathf.Clamp01(unblockedDamage01) * fullImpactDamageHP;
+        if (_packagesByQuestId.Count == 0 || rawHP <= 0f)
             return;
 
+        bool damaged = false;
         foreach (var pair in _packagesByQuestId)
         {
             TrackedPackage package = pair.Value;
+            float actualDamageTaken = package.TakeDamage(rawHP);
+            if (actualDamageTaken <= 0f) continue;
 
-            float oldIntegrity = package.integrity;
-
-            package.integrity -= damage;
-            package.integrity = Mathf.Clamp(package.integrity, 0f, 100f);
-
-            float actualDamageTaken = oldIntegrity - package.integrity;
-
+            damaged = true;
             RefreshCard(package);
 
             if (package.card != null)
                 package.card.ShowIntegrityDamage(actualDamageTaken);
         }
 
-        if (ContractCardJitterManager.Instance != null)
+        if (damaged && ContractCardJitterManager.Instance != null)
         {
             ContractCardJitterManager.Instance.JitterAllCards();
         }
-
-        Debug.Log($"[PackageDurabilityManager] Package damage applied: -{damage:0}% from severity {impactSeverity:0.00}");
     }
 
     private void RefreshAllCards()
@@ -382,7 +403,9 @@ public class PackageDurabilityManager : MonoBehaviour
             coloredItemName,
             destinationName,
             distance,
-            package.integrity,
+            package.remainingHP,
+            package.baseHP,
+            package.maxHP,
             FormatPackageTimer(package.timeRemaining),
             package.deliveryItemColor
         );
@@ -494,7 +517,7 @@ public class PackageDurabilityManager : MonoBehaviour
 
         return $"{roundedToOneDecimal:0.#}%";
     }
-    private string FormatPackageTimer(float seconds)
+    public static string FormatPackageTimer(float seconds)
     {
         bool isLate = seconds < 0f;
         float absSeconds = Mathf.Abs(seconds);

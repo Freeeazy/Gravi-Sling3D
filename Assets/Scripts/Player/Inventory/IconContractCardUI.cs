@@ -1,4 +1,3 @@
-using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,6 +10,8 @@ public class IconContractCardUI : MonoBehaviour
     public TMP_Text contractDistanceText;
     public TMP_Text contractIntegrityText;
     public TMP_Text contractTimeText;
+    [SerializeField] private Image itemIcon;
+    [SerializeField] private Sprite fallbackItemIcon;
 
     [Header("Integrity Sliders")]
     public Image DefaultIntegritySlider;
@@ -19,30 +20,45 @@ public class IconContractCardUI : MonoBehaviour
     public Image OvershieldIntegrityDamageSlider;
 
     [SerializeField] private float damageHoldTime = 0.25f;
-    [SerializeField] private float damageDrainSpeed = 35f;
+    [Tooltip("Percentage of the full HP bar drained per second by the delayed damage trail.")]
+    [SerializeField, Min(0.01f)] private float damageDrainSpeed = 35f;
     [SerializeField] private ParticleSystem damageParticles;
 
     [Header("Damage Text")]
-    [SerializeField] private float damageTextHoldTime = 1f;
+    [SerializeField] private TMP_Text integrityDamagedText;
+    [SerializeField, Min(0f)] private float damageTextPopTime = 0.12f;
+    [SerializeField, Min(0f)] private float damageTextHoldTime = 1f;
+    [SerializeField, Min(0.01f)] private float damageTextFadeTime = 0.55f;
+    [SerializeField, Min(0f)] private float damageTextDrop = 26f;
 
     [Header("Package Colors")]
     [SerializeField] private Color fallbackPackageColor = Color.white;
 
+    [Header("Fragility Colors")]
+    [SerializeField] private Color sturdyColor = new Color32(136, 229, 178, 255);
+    [SerializeField] private Color normalColor = Color.white;
+    [SerializeField] private Color fragileColor = new Color32(255, 188, 86, 255);
+    [SerializeField] private Color delicateColor = new Color32(255, 108, 108, 255);
+
     private float defaultIntegritySliderFullWidth;
     private float overshieldIntegritySliderFullWidth;
-    private float displayedIntegrity;
+    private float displayedHP;
+    private float baseHP;
+    private float maxHP;
     private float damageDrainTimer;
     private bool initializedIntegrityDisplay;
 
     private string currentDeliveryItem;
     private string currentDestinationName;
     private float currentDistance;
-    private float currentIntegrity;
+    private float currentHP;
     private string currentTimeBonusText = "--:--";
     private Color currentPackageColor = Color.white;
 
-    private string integrityExtraText = "";
-    private Coroutine damageTextRoutine;
+    private Vector2 damageTextOrigin;
+    private Vector3 damageTextScale;
+    private float damageTextAlpha;
+    private float damageTextElapsed = -1f;
 
     private void Awake()
     {
@@ -52,15 +68,52 @@ public class IconContractCardUI : MonoBehaviour
         if (OvershieldIntegritySlider)
             overshieldIntegritySliderFullWidth = OvershieldIntegritySlider.rectTransform.rect.width;
 
+        if (integrityDamagedText)
+        {
+            damageTextOrigin = integrityDamagedText.rectTransform.anchoredPosition;
+            damageTextScale = integrityDamagedText.rectTransform.localScale;
+            damageTextAlpha = integrityDamagedText.alpha;
+            HideDamageText();
+        }
+
         currentPackageColor = fallbackPackageColor;
         RefreshPackageColors();
+    }
+
+    public void SetItem(ItemDefinition item)
+    {
+        if (contractIntegrityText)
+        {
+            var tier = item ? item.Fragility : FragilityTier.Normal;
+            contractIntegrityText.color = tier switch
+            {
+                FragilityTier.Sturdy => sturdyColor,
+                FragilityTier.Fragile => fragileColor,
+                FragilityTier.Delicate => delicateColor,
+                _ => normalColor
+            };
+        }
+
+        if (!itemIcon && TryGetComponent(out IconContractHelper legacy))
+            itemIcon = legacy.TargetImage;
+
+        Sprite icon = item && item.icon ? item.icon : fallbackItemIcon;
+        if (itemIcon)
+        {
+            itemIcon.sprite = icon;
+            itemIcon.enabled = icon != null;
+        }
+
+        IconContractHelper.ApplyDamagePalette(icon, damageParticles);
     }
 
     public void SetInfo(
         string deliveryItem,
         string destinationName,
         float distance,
-        float integrity,
+        float remainingHP,
+        float itemHP,
+        float totalHP,
         string timeBonusText = "--:--",
         Color? packageColor = null)
     {
@@ -68,6 +121,8 @@ public class IconContractCardUI : MonoBehaviour
         currentDestinationName = destinationName;
         currentDistance = distance;
         currentTimeBonusText = timeBonusText;
+        baseHP = itemHP;
+        maxHP = totalHP;
 
         Color newPackageColor = packageColor ?? fallbackPackageColor;
         if (currentPackageColor != newPackageColor)
@@ -78,20 +133,20 @@ public class IconContractCardUI : MonoBehaviour
 
         if (!initializedIntegrityDisplay)
         {
-            displayedIntegrity = integrity;
+            displayedHP = remainingHP;
             initializedIntegrityDisplay = true;
         }
-        else if (integrity < currentIntegrity)
+        else if (remainingHP < currentHP)
         {
             damageDrainTimer = damageHoldTime;
-            displayedIntegrity = Mathf.Max(displayedIntegrity, currentIntegrity);
+            displayedHP = Mathf.Max(displayedHP, currentHP);
         }
-        else if (integrity > currentIntegrity)
+        else if (remainingHP > currentHP)
         {
-            displayedIntegrity = integrity;
+            displayedHP = remainingHP;
         }
 
-        currentIntegrity = integrity;
+        currentHP = remainingHP;
 
         RefreshText();
         RefreshIntegritySliders();
@@ -112,11 +167,13 @@ public class IconContractCardUI : MonoBehaviour
         }
 
         if (contractIntegrityText)
-            contractIntegrityText.text = $"{currentIntegrity:0}%{integrityExtraText}";
+            contractIntegrityText.text = $"{FormatHP(currentHP)}/{maxHP:0.##} HP";
 
         if (contractTimeText)
             contractTimeText.text = $"{currentTimeBonusText}";
     }
+
+    private static string FormatHP(float hp) => hp > 0f && hp < 0.01f ? "<0.01" : hp.ToString("0.##");
 
     private void RefreshPackageColors()
     {
@@ -127,7 +184,7 @@ public class IconContractCardUI : MonoBehaviour
 
     public void ShowIntegrityDamage(float damageAmount)
     {
-        if (damageAmount <= 0f)
+        if (damageAmount <= 0f || !isActiveAndEnabled)
             return;
 
         if (damageParticles)
@@ -136,26 +193,53 @@ public class IconContractCardUI : MonoBehaviour
             damageParticles.Play(true);
         }
 
-        if (damageTextRoutine != null)
-            StopCoroutine(damageTextRoutine);
+        if (!integrityDamagedText) return;
 
-        integrityExtraText = $" -{damageAmount:0}%";
-        RefreshText();
-
-        damageTextRoutine = StartCoroutine(ClearDamageTextAfterDelay());
+        // A second impact replaces the previous number at its original position.
+        damageTextElapsed = 0f;
+        integrityDamagedText.text = $"-{FormatHP(damageAmount)}";
+        integrityDamagedText.gameObject.SetActive(true);
+        AnimateDamageText();
     }
 
-    private IEnumerator ClearDamageTextAfterDelay()
+    private void AnimateDamageText()
     {
-        yield return new WaitForSeconds(damageTextHoldTime);
+        float fadeStart = damageTextPopTime + damageTextHoldTime;
+        float duration = fadeStart + damageTextFadeTime;
+        if (damageTextElapsed >= duration)
+        {
+            HideDamageText();
+            return;
+        }
 
-        integrityExtraText = "";
-        RefreshText();
-        damageTextRoutine = null;
+        float pop = damageTextPopTime > 0f ? Mathf.Clamp01(damageTextElapsed / damageTextPopTime) : 1f;
+        float fade = Mathf.InverseLerp(fadeStart, duration, damageTextElapsed);
+        RectTransform rect = integrityDamagedText.rectTransform;
+        rect.localScale = damageTextScale * Mathf.SmoothStep(1.25f, 1f, pop);
+        rect.anchoredPosition = damageTextOrigin + Vector2.down * (damageTextDrop * damageTextElapsed / duration);
+        integrityDamagedText.alpha = damageTextAlpha * (1f - fade);
+    }
+
+    private void OnDisable() => HideDamageText();
+
+    private void HideDamageText()
+    {
+        damageTextElapsed = -1f;
+        if (!integrityDamagedText) return;
+        integrityDamagedText.gameObject.SetActive(false);
+        integrityDamagedText.rectTransform.anchoredPosition = damageTextOrigin;
+        integrityDamagedText.rectTransform.localScale = damageTextScale;
+        integrityDamagedText.alpha = damageTextAlpha;
     }
 
     private void Update()
     {
+        if (damageTextElapsed >= 0f && integrityDamagedText)
+        {
+            damageTextElapsed += Time.unscaledDeltaTime;
+            AnimateDamageText();
+        }
+
         if (!initializedIntegrityDisplay)
             return;
 
@@ -163,13 +247,9 @@ public class IconContractCardUI : MonoBehaviour
         {
             damageDrainTimer -= Time.deltaTime;
         }
-        else if (displayedIntegrity > currentIntegrity)
+        else if (displayedHP > currentHP)
         {
-            displayedIntegrity = Mathf.MoveTowards(
-                displayedIntegrity,
-                currentIntegrity,
-                damageDrainSpeed * Time.deltaTime
-            );
+            displayedHP = Mathf.MoveTowards(displayedHP, currentHP, maxHP * damageDrainSpeed * 0.01f * Time.deltaTime);
 
             RefreshIntegritySliders();
         }
@@ -177,61 +257,34 @@ public class IconContractCardUI : MonoBehaviour
 
     private void RefreshIntegritySliders()
     {
-        float currentDefault = Mathf.Clamp(currentIntegrity, 0f, 100f);
-        float shownDefault = Mathf.Clamp(displayedIntegrity, 0f, 100f);
-
-        float currentOvershield = Mathf.Clamp(currentIntegrity - 100f, 0f, 100f);
-        float shownOvershield = Mathf.Clamp(displayedIntegrity - 100f, 0f, 100f);
-
-        SetBar(DefaultIntegritySlider, defaultIntegritySliderFullWidth, currentDefault / 100f);
-        SetBar(OvershieldIntegritySlider, overshieldIntegritySliderFullWidth, currentOvershield / 100f);
-
-        SetDamageBar(DefaultIntegrityDamageSlider, defaultIntegritySliderFullWidth, currentDefault, shownDefault);
-        SetDamageBar(OvershieldIntegrityDamageSlider, overshieldIntegritySliderFullWidth, currentOvershield, shownOvershield);
+        // The item and its plating occupy adjacent portions of the same HP bar.
+        float itemEnd = Mathf.Min(currentHP, baseHP);
+        SetSegment(DefaultIntegritySlider, defaultIntegritySliderFullWidth, 0f, itemEnd);
+        SetSegment(OvershieldIntegritySlider, overshieldIntegritySliderFullWidth, baseHP, currentHP);
+        SetSegment(DefaultIntegrityDamageSlider, defaultIntegritySliderFullWidth, itemEnd, Mathf.Min(displayedHP, baseHP));
+        SetSegment(OvershieldIntegrityDamageSlider, overshieldIntegritySliderFullWidth, Mathf.Max(baseHP, currentHP), displayedHP);
     }
 
-    private void SetBar(Image image, float fullWidth, float fill01)
+    private void SetSegment(Image image, float fullWidth, float startHP, float endHP)
     {
-        if (!image)
-            return;
+        if (!image) return;
+        bool visible = endHP > startHP && maxHP > 0f;
+        image.gameObject.SetActive(visible);
+        if (!visible) return;
 
-        fill01 = Mathf.Clamp01(fill01);
-        image.gameObject.SetActive(fill01 > 0f);
-        image.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, fullWidth * fill01);
-    }
-
-    private void SetDamageBar(Image image, float fullWidth, float currentValue, float displayedValue)
-    {
-        if (!image)
-            return;
-
-        float damageValue = Mathf.Max(0f, displayedValue - currentValue);
-        bool showDamage = damageValue > 0.01f;
-        image.gameObject.SetActive(showDamage);
-
-        if (!showDamage)
-            return;
-
-        float currentWidth = fullWidth * Mathf.Clamp01(currentValue / 100f);
-        float damageWidth = fullWidth * Mathf.Clamp01(damageValue / 100f);
-
-        image.rectTransform.anchoredPosition = new Vector2(
-            currentWidth,
-            image.rectTransform.anchoredPosition.y
-        );
-
-        image.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, damageWidth);
+        float unitsPerHP = fullWidth / maxHP;
+        image.rectTransform.SetInsetAndSizeFromParentEdge(
+            RectTransform.Edge.Left, startHP * unitsPerHP, (endHP - startHP) * unitsPerHP);
     }
 
     public void Clear()
     {
-        if (damageTextRoutine != null)
+        if (itemIcon)
         {
-            StopCoroutine(damageTextRoutine);
-            damageTextRoutine = null;
+            itemIcon.sprite = null;
+            itemIcon.enabled = false;
         }
-
-        integrityExtraText = "";
+        HideDamageText();
         initializedIntegrityDisplay = false;
         damageDrainTimer = 0f;
 

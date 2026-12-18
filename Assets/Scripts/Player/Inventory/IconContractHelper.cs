@@ -1,45 +1,38 @@
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.UI;
-using System.Linq;
 
 public class IconContractHelper : MonoBehaviour
 {
-    private const string DeliveryIconPath = "DeliveryItemIcons";
-    private static Sprite[] deliveryIcons;
-
+    // Existing prefabs can keep their image assignment until it is moved to IconContractCardUI.
     [SerializeField] private Image targetImage;
-    [SerializeField] private ParticleSystem damageParticles;
+    public Image TargetImage => targetImage;
 
-    private void Awake()
+    // Cache just the colors, without keeping an unused texture alive.
+    private static readonly ConditionalWeakTable<Texture2D, Color32[]> Palettes = new();
+
+    private static Color32[] BuildPalette(Texture2D texture)
     {
-        if (!targetImage)
-            return;
-
-        deliveryIcons ??= Resources.LoadAll<Sprite>(DeliveryIconPath);
-        if (deliveryIcons.Length == 0)
+        var counts = new Dictionary<Color32, int>();
+        foreach (var pixel in texture.GetPixels32())
         {
-            Debug.LogWarning($"No sprites found in Resources/{DeliveryIconPath}.", this);
-            return;
+            if (pixel.a < 128) continue;
+            var color = new Color32(pixel.r, pixel.g, pixel.b, 255);
+            counts.TryGetValue(color, out int count);
+            counts[color] = count + 1;
         }
-
-        targetImage.sprite = deliveryIcons[Random.Range(0, deliveryIcons.Length)];
-
-        ApplyDamagePalette(targetImage.sprite);
+        return counts.OrderByDescending(pair => pair.Value).Take(6).Select(pair => pair.Key).ToArray();
     }
 
-    private void ApplyDamagePalette(Sprite icon)
+    public static void ApplyDamagePalette(Sprite icon, ParticleSystem damageParticles)
     {
-        if (!damageParticles || !icon.texture.isReadable)
+        if (!damageParticles || !icon || icon.packed || !icon.texture || !icon.texture.isReadable)
             return;
 
         // Each delivery icon is imported as its own single-sprite texture.
-        Color32[] palette = icon.texture.GetPixels32()
-            .Where(pixel => pixel.a >= 128)
-            .GroupBy(pixel => new Color32(pixel.r, pixel.g, pixel.b, 255))
-            .OrderByDescending(group => group.Count())
-            .Take(6)
-            .Select(group => group.Key)
-            .ToArray();
+        Color32[] palette = Palettes.GetValue(icon.texture, BuildPalette);
 
         if (palette.Length == 0)
             return;
@@ -61,9 +54,9 @@ public class IconContractHelper : MonoBehaviour
         var gradient = new Gradient { mode = GradientMode.Fixed };
         gradient.SetKeys(colorKeys, new[]
         {
-        new GradientAlphaKey(1f, 0f),
-        new GradientAlphaKey(1f, 1f)
-    });
+            new GradientAlphaKey(1f, 0f),
+            new GradientAlphaKey(1f, 1f)
+        });
 
         main.startColor = new ParticleSystem.MinMaxGradient(gradient)
         {

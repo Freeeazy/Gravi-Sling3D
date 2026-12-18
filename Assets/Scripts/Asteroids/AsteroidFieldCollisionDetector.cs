@@ -357,7 +357,7 @@ public class AsteroidFieldCollisionDetector : MonoBehaviour
             var durability = playerCanTakeHit ? PackageDurabilityManager.Instance : null;
 
             float damage01 = durability != null
-                ? durability.GetImpactDamagePercent(severity) / 100f
+                ? durability.GetImpactDamage01(severity)
                 : 0f;
 
             float remaining01 = stats != null
@@ -372,7 +372,7 @@ public class AsteroidFieldCollisionDetector : MonoBehaviour
             playerRb.linearVelocity *= 1f - lossFraction * unblockedFraction;
 
             if (durability != null && remaining01 > 0f)
-                durability.ApplyImpactDamagePercent(remaining01 * 100f, severity);
+                durability.ApplyImpactDamage01(remaining01);
 
             if (playerCanTakeHit && SimpleFollowCamera.Instance != null)
                 SimpleFollowCamera.Instance.AddShakeImpulse(pushNormal, lossFraction);

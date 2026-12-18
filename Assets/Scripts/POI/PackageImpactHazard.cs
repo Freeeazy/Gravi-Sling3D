@@ -108,12 +108,12 @@ public class PackageImpactHazard : MonoBehaviour
         lastImpactFixedTime = Time.fixedTime;
         nextImpactTime = Time.time + Mathf.Max(0f, impactCooldown);
 
-        float damage01 = durability.GetImpactDamagePercent(severity) / 100f;
+        float damage01 = durability.GetImpactDamage01(severity);
 
         if (respectShields && StatManager.Instance != null)
             damage01 = StatManager.Instance.AbsorbShieldDamage(damage01);
 
-        durability.ApplyImpactDamagePercent(damage01 * 100f, severity);
+        durability.ApplyImpactDamage01(damage01);
     }
 
     private void OnValidate()

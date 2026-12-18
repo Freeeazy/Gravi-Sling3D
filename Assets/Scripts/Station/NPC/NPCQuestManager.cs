@@ -59,6 +59,13 @@ public class NPCQuestManager : MonoBehaviour
     [Tooltip("X = heat 1 multiplier, Y = heat 5 multiplier. Heat 2-4 interpolate evenly; heat 0 gets no bonus. Stacks with urgency and cargo effects.")]
     public Vector2 riskyRewardMultiplierRange = new Vector2(1.25f, 2.25f);
 
+    [Header("Fragility Reward Multipliers (Credits and Reputation XP)")]
+    [Tooltip("Applied when the offer is generated. 1 = normal pay. Does not increase XP penalties.")]
+    [Min(0.01f)] public float sturdyRewardMultiplier = 1f;
+    [Min(0.01f)] public float normalRewardMultiplier = 1f;
+    [Min(0.01f)] public float fragileRewardMultiplier = 1.2f;
+    [Min(0.01f)] public float delicateRewardMultiplier = 1.5f;
+
     [Header("Reputation XP Quality Scaling")]
     public float perfectDeliveryReputationMultiplier = 1.25f;
     public float goodDeliveryReputationMultiplier = 1f;
@@ -241,8 +248,9 @@ public class NPCQuestManager : MonoBehaviour
         public int reputationRankIndex;
         public DeliveryType deliveryType;
         public float deliveryTimeMultiplier;
-        // Combined urgency x cargo-effect x package-heat multiplier, fixed when offered.
+        // Combined delivery bonuses, including item fragility, fixed when offered.
         public float deliveryRewardMultiplier;
+        public float deliveryPenaltyMultiplier;
         public float expectedDeliveryTimeSeconds;
 
         [Range(0, 5)] public int heatLevel;
@@ -263,6 +271,12 @@ public class NPCQuestManager : MonoBehaviour
     {
         public int questId;
         public int orderId;
+        // Keep the original assets after the station's orders are replaced.
+        // Legacy deliveries only have display names and a faction.
+        public NPCDefinition npcDefinition;
+        public ItemDefinition itemDefinition;
+        public string npcDisplayName;
+        public int intactCredits;
         public Vector3Int fromCoord;
         public int npcId;
         public Vector3Int toCoord;
@@ -273,8 +287,9 @@ public class NPCQuestManager : MonoBehaviour
         public int reputationRankIndex;
         public DeliveryType deliveryType;
         public float deliveryTimeMultiplier;
-        // Combined urgency x cargo-effect x package-heat multiplier, fixed when offered.
+        // Keep the original terms even after changing stations or tuning rewards.
         public float deliveryRewardMultiplier;
+        public float deliveryPenaltyMultiplier;
         public float expectedDeliveryTimeSeconds;
 
         [Range(0, 5)] public int heatLevel;
@@ -299,6 +314,7 @@ public class NPCQuestManager : MonoBehaviour
     public event Action StationOrdersChanged;
 
     // Accepted quests
+    public event Action ActiveQuestsChanged;
     private readonly List<ActiveQuest> _active = new();
     private int _nextQuestId = 1;
 
@@ -375,16 +391,25 @@ public class NPCQuestManager : MonoBehaviour
         if (_offersByOrder.TryGetValue(orderId, out offer))
             return offer.valid;
 
+        if (!TryGetStationOrder(orderId, out var order)) return false;
+        offer = GenerateOfferForOrder(order);
+        _offersByOrder[orderId] = offer;
+        return offer.valid;
+    }
+
+    private bool TryGetStationOrder(int orderId, out StationOrder order)
+    {
         var source = StationOrder.IsLegacy(orderId) ? _legacyOrders : _stationOrders;
-        foreach (var order in source)
+        for (int i = 0; i < source.Count; i++)
         {
-            if (order.OrderId != orderId) continue;
-            offer = GenerateOfferForOrder(order);
-            _offersByOrder[orderId] = offer;
-            return offer.valid;
+            if (source[i].OrderId != orderId) continue;
+            order = source[i];
+            return true;
         }
+        order = default;
         return false;
     }
+
     public void GetCurrentAvailableOffers(List<QuestOffer> results, bool legacy = false)
     {
         if (results == null)
@@ -455,6 +480,7 @@ public class NPCQuestManager : MonoBehaviour
             deliveryType = offer.deliveryType,
             deliveryTimeMultiplier = offer.deliveryTimeMultiplier,
             deliveryRewardMultiplier = offer.deliveryRewardMultiplier,
+            deliveryPenaltyMultiplier = offer.deliveryPenaltyMultiplier,
             expectedDeliveryTimeSeconds = offer.expectedDeliveryTimeSeconds
         };
 
@@ -508,7 +534,7 @@ public class NPCQuestManager : MonoBehaviour
         if (_active.Count >= maxAcceptedQuests || HasActiveOrder(orderId))
             return false;
 
-        if (!TryGetOffer(orderId, out var offer))
+        if (!TryGetOffer(orderId, out var offer) || !TryGetStationOrder(orderId, out var order))
             return false;
 
         // Packages and timers need a unique runtime ID for each acceptance.
@@ -517,6 +543,9 @@ public class NPCQuestManager : MonoBehaviour
         {
             questId = questId,
             orderId = offer.orderId,
+            npcDefinition = order.NPC,
+            itemDefinition = order.Item,
+            npcDisplayName = order.Client.displayName,
             fromCoord = offer.fromCoord,
             npcId = offer.npcId,
             toCoord = offer.toCoord,
@@ -528,6 +557,7 @@ public class NPCQuestManager : MonoBehaviour
             deliveryType = offer.deliveryType,
             deliveryTimeMultiplier = offer.deliveryTimeMultiplier,
             deliveryRewardMultiplier = offer.deliveryRewardMultiplier,
+            deliveryPenaltyMultiplier = offer.deliveryPenaltyMultiplier,
             expectedDeliveryTimeSeconds = offer.expectedDeliveryTimeSeconds,
             heatLevel = offer.heatLevel,
             cargoEffectType = offer.cargoEffectType,
@@ -539,6 +569,7 @@ public class NPCQuestManager : MonoBehaviour
             destinationName = offer.destinationName,
         };
 
+        q.intactCredits = Mathf.RoundToInt(CalculateQuestCredits(q));
         _active.Add(q);
         RefreshCargoHoldCount();
         if (PackageDurabilityManager.Instance != null)
@@ -546,6 +577,7 @@ public class NPCQuestManager : MonoBehaviour
         RefreshClosestQuest();
         if (WantedLevelManager.Instance != null)
             WantedLevelManager.Instance.RegisterPackageHeat(q.questId, q.heatLevel);
+        ActiveQuestsChanged?.Invoke();
         return true;
     }
 
@@ -581,6 +613,7 @@ public class NPCQuestManager : MonoBehaviour
         {
             RefreshCargoHoldCount();
             RefreshClosestQuest();
+            ActiveQuestsChanged?.Invoke();
 
             if (SaveManager.Instance != null)
                 SaveManager.Instance.SaveNow();
@@ -614,6 +647,7 @@ public class NPCQuestManager : MonoBehaviour
                 RefreshClosestQuest();
 
                 HandleFailedQuestPenalty(failedQuest);
+                ActiveQuestsChanged?.Invoke();
 
                 Debug.Log($"[NPCQuestManager] Quest failed/expired. questId={questId}");
 
@@ -828,6 +862,9 @@ public class NPCQuestManager : MonoBehaviour
             // The card has already rolled its item. Don't let legacy flavor replace it.
             offer.sourceFaction = order.NPC.faction;
             offer.itemBasePay = order.Item.BasePay;
+            // Preserve the original urgency adjustment for negative reputation.
+            offer.deliveryPenaltyMultiplier = ResolveDeliveryRewardMultiplier(offer.deliveryRewardMultiplier);
+            offer.deliveryRewardMultiplier = offer.deliveryPenaltyMultiplier * GetFragilityRewardMultiplier(order.Item.Fragility);
             offer.questTitle = offer.deliveryItemName = order.Item.DisplayName;
             offer.shortDescription = offer.fullDescription =
                 $"Deliver {offer.deliveryItemName} to {offer.destinationName}.";
@@ -849,6 +886,7 @@ public class NPCQuestManager : MonoBehaviour
         // Flavor determines cargo and heat, so combine bonuses only after it is assigned.
         // Bake this once into the existing field used by previews, acceptance and UI.
         offer.deliveryRewardMultiplier *= GetCargoEffectRewardMultiplier(offer.cargoEffectType) * GetRiskyRewardMultiplier(offer.heatLevel);
+        offer.deliveryPenaltyMultiplier = offer.deliveryRewardMultiplier;
 
         offer.valid = true;
         return offer;
@@ -1031,6 +1069,19 @@ public class NPCQuestManager : MonoBehaviour
                 return 1f;
         }
     }
+    public float GetFragilityRewardMultiplier(FragilityTier tier)
+    {
+        float multiplier = tier switch
+        {
+            FragilityTier.Sturdy => sturdyRewardMultiplier,
+            FragilityTier.Normal => normalRewardMultiplier,
+            FragilityTier.Fragile => fragileRewardMultiplier,
+            FragilityTier.Delicate => delicateRewardMultiplier,
+            _ => 1f
+        };
+        return Mathf.Max(0.01f, multiplier);
+    }
+
     public float GetCargoEffectRewardMultiplier(CargoEffectType cargoEffectType)
     {
         return cargoEffectType == CargoEffectType.None
@@ -1220,7 +1271,10 @@ public class NPCQuestManager : MonoBehaviour
         float rawReputationExp = (baseReputationExp * rankConfig.reputationMultiplier) + rankConfig.reputationBonus;
         float qualityMultiplier = GetReputationQualityMultiplier(quality);
 
-        float deliveryMultiplier = ResolveDeliveryRewardMultiplier(quest.deliveryRewardMultiplier);
+        float deliveryMultiplier = ResolveDeliveryRewardMultiplier(
+            qualityMultiplier < 0f && quest.deliveryPenaltyMultiplier > 0f
+                ? quest.deliveryPenaltyMultiplier
+                : quest.deliveryRewardMultiplier);
         return Mathf.RoundToInt(rawReputationExp * deliveryMultiplier * qualityMultiplier);
     }
     private DifficultyRewardConfig GetDifficultyRewardConfig(int difficulty)

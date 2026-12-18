@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 public class NPCManager : MonoBehaviour
@@ -24,6 +25,8 @@ public class NPCManager : MonoBehaviour
     [Header("Delivery Cards")]
     [Range(1, 18)] public int maxAvailableOrders = 18;
     public DeliveryCardUI[] deliveryCards = new DeliveryCardUI[18];
+    [SerializeField] private QuestBoardPopUpUI deliveryPopup;
+    [SerializeField] private TMP_Text availableAmountText;
 
     public NPCFaction CurrentStationFaction { get; private set; } = NPCFaction.None;
     public IReadOnlyList<StationOrder> Orders => orders;
@@ -35,7 +38,17 @@ public class NPCManager : MonoBehaviour
     {
         Instance = this;
         CollectSlots();
+    }
+
+    private void OnEnable()
+    {
+        if (questManager) questManager.ActiveQuestsChanged += RefreshCards;
         RefreshCards();
+    }
+
+    private void OnDisable()
+    {
+        if (questManager) questManager.ActiveQuestsChanged -= RefreshCards;
     }
 
     private void OnDestroy()
@@ -167,8 +180,26 @@ public class NPCManager : MonoBehaviour
             if (card && !slots.Contains(card)) slots.Add(card);
     }
 
+    private void InspectOrder(int orderId)
+    {
+        if (!deliveryPopup)
+        {
+            Debug.LogWarning("Assign the Delivery Popup on NPCManager to inspect orders.", this);
+            return;
+        }
+
+        foreach (var order in orders)
+        {
+            if (order.OrderId != orderId) continue;
+            deliveryPopup.Open(order, questManager);
+            return;
+        }
+    }
+
     private void RefreshCards()
     {
+        // Count valid slots even when the Available tab itself is hidden.
+        int available = 0;
         for (int i = 0; i < slots.Count; i++)
         {
             var card = slots[i];
@@ -176,10 +207,11 @@ public class NPCManager : MonoBehaviour
 
             if (i < orders.Count && (!questManager || !questManager.HasActiveOrder(orders[i].OrderId)))
             {
-                card.Bind(orders[i], questManager);
+                card.Bind(orders[i], questManager, InspectOrder);
                 if (!questManager || card.CurrentOffer.valid)
                 {
                     card.gameObject.SetActive(true);
+                    available++;
                     continue;
                 }
             }
@@ -187,6 +219,8 @@ public class NPCManager : MonoBehaviour
             card.ClearCard();
             card.gameObject.SetActive(false);
         }
+
+        if (availableAmountText) availableAmountText.text = available.ToString();
     }
 
     public void ClearStation()
